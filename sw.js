@@ -1,6 +1,6 @@
 /* Service worker : ressources statiques seulement, aucun historique en cache. */
 "use strict";
-const VERSION="2.7-2831461b2a80";
+const VERSION="2.9-22f301bf0933";
 const SCOPE=new URL(self.registration.scope);
 const PREFIX="merveilles-pwa:"+SCOPE.pathname+":";
 const CACHE=PREFIX+VERSION;

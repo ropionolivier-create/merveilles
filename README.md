@@ -1,8 +1,36 @@
-# Merveilles V2.7 — GitHub Pages et Android
+# Merveilles V2.9 — GitHub Pages et Android
 
 Messagerie familiale de fiction, installable comme application web (PWA). Ne nécessite ni clé API, ni compte pour fonctionner après publication.
 
-## Nouveauté V2.7 — IA CPU expérimentale sur smartphone
+## Nouveauté V2.9 — Profils vocaux réglables
+
+Chaque personnage utilise désormais un profil distinct dans les nouveaux appels vidéo et pour la lecture des messages : voix grave et lente du Père Noël, lutin aigu et rapide, Mère Noël douce, lapin dynamique, Petite Souris fine, Mister Jack grave et théâtral, Potiron tendre, Cupidon léger et Lucky vif. Le renne conserve ses sons non parlés, désormais réglables eux aussi.
+
+**Personnages → Modifier → Voix du personnage** :
+- Choisir une voix française locale proposée par Android, ou laisser le choix automatique ;
+- Ajuster la hauteur (grave/aiguë) et le rythme ;
+- Écouter un échantillon avant d'enregistrer ;
+- Restaurer le profil initial avec **Voix d’origine** ;
+- Enregistrer pour appliquer les réglages au personnage.
+
+La sélection automatique favorise les voix françaises locales ; si leurs noms suggèrent un timbre approprié, elle privilégie ces voix, sans prétendre identifier leur âge ou leur genre. Si une seule voix locale existe, la différenciation repose sur les paramètres de synthèse. Aucun nouveau modèle à télécharger, aucune API de synthèse distante, aucune clé API. La synthèse native n'expose pas le signal audio brut : il s'agit d'une modulation de hauteur et de débit dans le moteur vocal, non d'un filtre après synthèse. Le timbre et l'effet perceptible dépendent des voix Android installées, dont certaines limitent la modulation. Les réglages sont conservés sur l'appareil et n'écrasent pas les conversations. Le standard historique reste inchangé ; les appels par défaut bénéficient des nouveaux profils.
+
+Le mode vocal V2.8, sa transcription et le modèle CPU expérimental sont conservés.
+
+## Depuis la V2.8 — Parler aux personnages et voir la transcription
+
+1. Appelle un personnage et attends le décroché.
+2. Appuie sur **Parler hors ligne** si le navigateur prend en charge la reconnaissance locale en français. Si le bouton propose **Installer la voix FR**, télécharge le pack, puis appuie à nouveau pour parler.
+3. Sinon, **Micro (Internet)** utilise la reconnaissance standard du navigateur, uniquement après confirmation explicite. Le service peut transmettre l'audio hors du téléphone et demander Internet. Il n'est pas nécessaire de posséder une clé API. Autorise le microphone lorsque Chrome le demande.
+4. Parle : la zone **Transcription en direct** montre les hypothèses reçues du navigateur. Marque une pause ou appuie sur **Terminer**. La zone **Phrase comprise** affiche le texte final réellement envoyé au personnage ; sa réponse apparaît dans les sous-titres.
+5. Le texte de la phrase et la réponse sont conservés dans la discussion lorsque le moteur répond. Aucune piste audio n'est enregistrée par Merveilles. Le micro ne s'active que sur action explicite et s'arrête au raccrochage, à la mise en arrière-plan ou à la fin de la dictée.
+6. Si la reconnaissance est indisponible ou refusée, écris dans l'appel. La dictée Android du clavier peut aussi servir de solution de secours selon tes réglages.
+
+Le nouveau mode d'appel s'applique à tous les personnages, y compris au Père Noël et aux interlocuteurs de remplacement. Le standard historique reste accessible depuis **Appels → Standard classique (scènes préparées)** ; il n'intègre pas cette dictée. La reconnaissance et la synthèse vocale sont deux fonctions distinctes ; le modèle neuronal textuel reste celui de V2.7. Le mode local vocal est privilégié, sans bascule silencieuse vers un service distant. La disponibilité du français hors connexion et les résultats intermédiaires dépendent de la version de Chrome et de l'appareil.
+
+Documentation : https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition
+
+## Depuis la V2.7 — IA CPU expérimentale sur smartphone
 
 La simulation V2.6 est conservée. Le moteur Wllama 2.3.7 exécute un modèle neuronal Qwen2.5 0.5B Instruct GGUF, quantifié Q4_0, via WebAssembly sur le processeur (un thread, contexte 1024). Aucun WebGPU, Ollama ou PC n'est nécessaire pour l'inférence. Les poids (429 Mo) et le moteur ne sont pas inclus dans le ZIP : ils sont téléchargés au premier usage depuis Hugging Face et jsDelivr. Prévois du Wi-Fi, au moins 1 à 2 Go de stockage libre et garde l'application visible pendant le test. La mémoire vive et la vitesse dépendent du téléphone.
 
@@ -12,7 +40,7 @@ La simulation V2.6 est conservée. Le moteur Wllama 2.3.7 exécute un modèle ne
 2. Attends la publication ; ouvre Chrome ou Merveilles et accepte la mise à jour si elle est proposée.
 3. Va dans **Réglages → Intelligence artificielle sur le téléphone → Télécharger et activer l'IA**.
 4. Le programme charge le modèle et lance une courte génération test. Si elle aboutit, il active automatiquement le mode IA local. Une erreur laisse la simulation sélectionnée lors de la première tentative ; si le mode IA était déjà actif, un échec est indiqué sans remplacer la réponse par une simulation.
-5. Écris un message ou appelle un personnage. Le renne continue à produire des bruits. Les échanges écrits en appel passent par le modèle, et la voix par la synthèse locale du téléphone. En mode IA, le standard du Père Noël choisit aléatoirement le décrocheur ou l'absence de réponse ; en démonstration le standard historique complet reste accessible.
+5. Écris un message ou appelle un personnage. Le renne continue à produire des bruits. Les échanges écrits ou retranscrits en appel passent par le modèle, et la voix du personnage par la synthèse locale du téléphone. Le nouvel appel du Père Noël choisit aléatoirement le décrocheur ou l’absence de réponse dans les deux modes.
 6. Tu peux reprendre la simulation à tout moment depuis les réglages. Les données de conversation sont conservées. Pour le fonctionnement hors connexion, laisse le premier chargement se terminer, puis teste en mode avion : le moteur et le modèle sont prévus pour être mis en cache mais Android ou Chrome peuvent les évincer. Si le téléchargement échoue, vérifie la connexion et l'espace libre, et réessaie.
 
 **Important :** cette version est expérimentale. Le modèle très compact peut se tromper ou produire des réponses incohérentes et les filtres locaux ne suffisent pas à garantir une utilisation sans supervision. Utilisation familiale accompagnée. Les messages ne sont pas envoyés à une API de génération ; les téléchargements du moteur et du modèle nécessitent cependant la connexion aux fournisseurs de fichiers.
@@ -24,7 +52,7 @@ Sources :
 ## 1. Publier sur GitHub Pages
 
 1. Crée un dépôt GitHub nommé par exemple `merveilles`. Avec la formule gratuite, utilise un dépôt public destiné exclusivement aux fichiers de l'application. Ne mets aucun historique, sauvegarde JSON, photo personnelle ou renseignement familial dans le dépôt.
-2. Décompresse **Merveilles-V2.7-GitHub.zip**.
+2. Décompresse **Merveilles-V2.9-GitHub.zip**.
 3. Dans le dépôt, utilise **Add file → Upload files**. Envoie **le contenu décompressé** à la racine du dépôt, en conservant le dossier `icons/` et le fichier caché `.nojekyll`. Ne téléverse pas le ZIP à la place du contenu. Valide les fichiers sur la branche `main`.
 4. Dans **Settings → Pages**, sous **Build and deployment**, sélectionne **Deploy from a branch**, puis `main` et `/(root)`, et enregistre.
 5. Attends que GitHub affiche l'URL de ton site. Exemple (adresse fictive à adapter) : `https://TON-PSEUDO.github.io/merveilles/`.
@@ -45,8 +73,8 @@ Documentation officielle : https://docs.github.com/fr/pages/getting-started-with
 
 Dix contacts prédéfinis : Père Noël, Fripouille le lutin, Mère Noël, Les rennes (contact collectif), Lapin de Pâques, Petite Souris, Mister Jack, Potiron, Cupidon et Lucky. Crée d'autres personnages, avec une photo ou un emoji. Chaque discussion, chaque carte de personnage et l'onglet **Appels** proposent une visio.
 
-- **Père Noël** : le standard V2.3 est conservé. Le Père Noël peut décrocher, faire intervenir un lutin, être remplacé par la Mère Noël ou un renne, ou ne pas répondre.
-- **Autres contacts** : appel direct avec portrait animé ; écris tes répliques dans l'appel. Les réponses et le texte envoyé sont ajoutés à la discussion. La voix utilise seulement la synthèse vocale locale lorsque disponible.
+- **Père Noël** : le nouveau standard vocal est proposé par défaut, le standard classique V2.3 reste accessible séparément. Le Père Noël peut décrocher, faire intervenir un lutin, être remplacé par la Mère Noël ou un renne, ou ne pas répondre.
+- **Autres contacts** : appel direct avec portrait animé ; parle avec le bouton du micro ou écris tes répliques dans l’appel. Les réponses et le texte envoyé sont ajoutés à la discussion. La voix utilise seulement la synthèse vocale locale lorsque disponible.
 - **Rennes** : bruits incompréhensibles et clochettes, sans voix humaine.
 - **Lapin et souris** : portraits photoréalistes, mouvements de tête et animation du sourire naturel.
 - **Halloween** : Mister Jack, un squelette gentleman original et bienveillant, et Potiron, un épouvantail à tête de citrouille souriant.
@@ -54,11 +82,11 @@ Dix contacts prédéfinis : Père Noël, Fripouille le lutin, Mère Noël, Les r
 - **Personnage personnalisé** : animation légère de la photo ou de l'emoji. La déformation fine des lèvres et paupières est réservée aux portraits prédéfinis pour lesquels des repères sont fournis. Le Père Noël standard conserve ses portraits originaux.
 - **Caméra** : facultative, auto-portrait local uniquement, arrêt des pistes au raccrochage. Aucun enregistrement ou appel vers une personne réelle.
 
-Il s'agit d'avatars photographiques animés, de dialogues préparés ou générés sur le téléphone, pas d'une vidéoconférence réelle ni d'un moteur de compréhension vocale. Le mode GitHub Pages est statique : l'inférence s'effectue dans Chrome lorsque le moteur expérimental est activé. La version serveur PC antérieure reste distincte.
+Il s'agit d'avatars photographiques animés, de dialogues préparés ou générés sur le téléphone, pas d’une vidéoconférence réelle. Le navigateur convertit les paroles en texte, sans analyse directe de l’audio par le modèle neuronal. Le mode GitHub Pages est statique : l'inférence s'effectue dans Chrome lorsque le moteur expérimental est activé. La version serveur PC antérieure reste distincte.
 
 ## 4. Données et évolutions
 
-Les conversations et les photos choisies sont conservées dans le stockage local du navigateur ; elles ne sont pas incluses dans le dépôt et ne sont pas envoyées par l'application. Changer de domaine, de navigateur ou effacer les données du site peut faire disparaître les conversations. Exporte régulièrement les données dans Réglages ; l'import automatique de sauvegardes n'est pas encore implémenté. Le stockage des conversations n'est pas chiffré. L'application est destinée à une utilisation familiale accompagnée.
+Les conversations et les photos choisies sont conservées dans le stockage local du navigateur ; elles ne sont pas incluses dans le dépôt et ne sont pas envoyées au moteur de génération par l’application. La reconnaissance vocale Internet, explicitement autorisée, peut envoyer l’audio au service vocal du navigateur. Changer de domaine, de navigateur ou effacer les données du site peut faire disparaître les conversations. Exporte régulièrement les données dans Réglages ; l'import automatique de sauvegardes n'est pas encore implémenté. Le stockage des conversations n'est pas chiffré. L'application est destinée à une utilisation familiale accompagnée.
 
 Une version précédemment installée sur la même origine conserve les conversations ; l'ajout des nouveaux contacts est réalisé une seule fois sans écraser un profil existant. Les images prédéfinies sont référencées dans le stockage plutôt que copiées dans chaque sauvegarde locale.
 
@@ -85,6 +113,6 @@ Pour une installation déjà existante, conserve la même URL, recharge la nouve
 
 ## 6. Vérifications
 
-Les tests Node ont vérifié le manifeste, les migrations de conversations, les appels directs, le service worker simulé, l'activation après une génération test (moteur mocké), la configuration CPU, le contexte de conversation et l'échec explicite sans réponse simulée substituée. Le shader graphique a été compilé et lié via EGL.
+Les tests Node ont vérifié le manifeste, les migrations de conversations, les appels directs, le service worker simulé, l'activation après une génération test (moteur mocké), la configuration CPU, le contexte de conversation et l'échec explicite sans réponse simulée substituée. Le shader graphique a été compilé et lié via EGL. Les tests Node V2.8 vérifient également la dictée avec une API simulée : français, mode local imposé, consentement réseau, transcription intermédiaire et finale, transmission à la réponse, refus des permissions, arrêt après fermeture et changement de visibilité. Le microphone réel sur Android reste à tester. En V2.9, les tests simulés vérifient les dix profils vocaux distincts, le filtrage des voix françaises locales, les paramètres de synthèse, leur sauvegarde individuelle, le bouton d’écoute et l’arrêt des sons du renne. Le rendu acoustique réel dépend des voix Android et n’a pas été vérifié ici.
 
 Le test d'intégration Chromium avec moteur simulé est fourni dans les sources, mais Chromium ne dispose pas ici de son exécutable. Le téléchargement réel du moteur et des poids, la génération réelle Qwen et la vitesse sur ton Galaxy A23 n'ont donc pas été vérifiés dans cet environnement. C'est l'objet du bouton d'activation et du test à effectuer sur le smartphone. Aucun succès de génération réelle n'est revendiqué.

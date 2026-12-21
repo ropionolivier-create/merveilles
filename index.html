@@ -25,10 +25,16 @@
 #gcVoice{color:#d8d1e4;font-size:11px;text-align:center}
 @media(prefers-reduced-motion:reduce){.gc-photo,.gc-emoji{animation:none}}
 
+.gc-micbar[hidden]{display:none!important}.gc-micbar{background:#373149;border-radius:12px;padding:8px;display:grid;gap:4px}.gc-mic-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}.gc-mic-actions button{flex:1;padding:9px 5px;font-size:13px}.gc-mic-actions #gcMicLocal{background:#6b57ad}.gc-mic-actions button[aria-pressed="true"]{background:#ae4058!important}.gc-mic-actions button:disabled{opacity:.5}.gc-micbar #gcMicStatus{font-size:11px;text-align:center;color:#e5e0ed;word-break:break-word}.gc-controls{max-height:53%}
+
+.gc-transcript[hidden]{display:none!important}.gc-transcript{border-left:3px solid #b9a6f1;background:#201e31;border-radius:8px;padding:7px 10px;display:grid;gap:3px}.gc-transcript strong{color:#d2c3ff;font-size:11px}.gc-transcript #gcTranscriptText{font-size:15px;line-height:1.35;max-height:68px;overflow:auto;overflow-wrap:anywhere;white-space:pre-wrap}
+
 .brand-icon{overflow:hidden;padding:0!important}.brand-icon img{width:100%;height:100%;display:block;object-fit:cover}.pwa-top-actions{display:flex;align-items:center;gap:6px;min-width:0}.pwa-install{border:1px solid #ffffff4d;background:#ffffff16;color:white;border-radius:20px;padding:7px 10px;font:inherit;font-weight:700;font-size:12px;white-space:nowrap;cursor:pointer}.pwa-install[hidden]{display:none}
 #pwaDialog{position:fixed;max-width:min(430px,92vw);border:0;border-radius:22px;padding:24px;color:#292746;background:#fffdf9;box-shadow:0 20px 70px #0005}#pwaDialog::backdrop{background:#24203990}#pwaDialog h2{margin:0 0 12px}#pwaDialog p{margin:7px 0 14px}#pwaDialog .actions{display:flex;flex-wrap:wrap;gap:8px}#pwaUpdate{position:fixed;bottom:max(80px,env(safe-area-inset-bottom));right:12px;z-index:60;padding:12px;border-radius:14px;background:#fffdf9;color:#292746;box-shadow:0 6px 25px #0003;display:flex;gap:10px;align-items:center}#pwaUpdate[hidden]{display:none}body:has(.call-layer:not([hidden])) #pwaUpdate{display:none}
 #callFrame[hidden]{display:none!important}.video-btn{font-size:0}.video-btn svg{width:24px;height:24px;display:block}.call-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:12px}.call-card{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.call-card .call-info{flex:1;min-width:110px}.call-card h3{margin:0}.call-card .primary{width:100%;margin-top:5px}
 @media(max-width:390px){.brand{font-size:19px;gap:5px}.brand-icon{height:30px;width:30px}.pwa-install{font-size:11px;padding:7px 8px}.pwa-top-actions{gap:4px}.engine{font-size:10px;padding:5px 7px}.top{padding:0 9px}}
+
+.voice-editor{background:#f7f3ff;border:1px solid #e8defc;border-radius:16px;padding:14px;margin:12px 0 16px}.voice-editor h3{margin:0 0 6px}.voice-editor .caption{margin:4px 0 10px}.voice-editor output{float:right;color:#5a478e;font-weight:700;font-variant-numeric:tabular-nums}.voice-editor input[type=range]{accent-color:#6d55ad;width:100%;height:28px;padding:0;border:0;background:transparent}.voice-editor input[type=range]:focus-visible{outline:2px solid #7461b2}.voice-editor .actions{margin-top:8px}.voice-editor #pVoiceStatus{min-height:16px;overflow-wrap:anywhere}
 </style></head>
 <body><div id="app">
 <header class="top"><div class="brand"><div class="brand-icon"><img src="./icons/icon-192-v25.png" alt="" width="42" height="42"></div><div>Merveilles<span class="subtitle">La messagerie imaginaire</span></div></div><div class="pwa-top-actions"><button type="button" class="pwa-install" id="pwaInstall" hidden>↓ Installer</button><button class="engine" id="engine" title="Mode de conversation"><i></i><span id="engineLabel">Simulation</span></button></div></header>
@@ -385,7 +391,133 @@ root.MerveillesRig={speechUnits,createSpeechMotion,createAvatar,VERT,FRAG};
 })(typeof window!=="undefined"?window:globalThis);
 
 </script><script>
-/* Appels fictifs directs. Aucune transmission réseau, aucune reconnaissance vocale. */
+/* Reconnaissance vocale : aucune écoute automatique.
+   Mode local imposé lorsque disponible ; reconnaissance standard seulement sur consentement explicite. */
+(function(root){
+"use strict";
+const lang="fr-FR";
+const api=()=>root.SpeechRecognition||root.webkitSpeechRecognition||null;
+const supported=()=>!!api()&&root.isSecureContext!==false;
+function localApi(){const A=api();return A&&typeof A.available==="function"&&"processLocally" in A.prototype?A:null}
+async function status(){
+ const A=localApi();
+ if(!supported())return "unsupported";
+ if(!A)return "unavailable";
+ try{return await A.available({langs:[lang],processLocally:true})}catch(e){return "unavailable"}
+}
+async function install(){
+ const A=localApi();
+ if(!A||typeof A.install!=="function")return false;
+ try{return !!(await A.install({langs:[lang]}))}catch(e){return false}
+}
+const message={
+ "not-allowed":"Microphone refusé. Autorise le micro pour Merveilles dans Chrome.",
+ "service-not-allowed":"Le service de reconnaissance est indisponible sur cet appareil.",
+ "audio-capture":"Microphone inaccessible. Vérifie les autorisations et les autres applications.",
+ "no-speech":"Je n’ai rien entendu. Rapproche-toi du micro et réessaie.",
+ "network":"Le service vocal n’est pas joignable. Vérifie Internet ou utilise le clavier.",
+ "language-not-supported":"La reconnaissance du français n’est pas disponible.",
+ "aborted":"Écoute interrompue."
+};
+function create({local,onStatus=()=>{},onPartial=()=>{},onResult=()=>{},onError=()=>{},onEnd=()=>{}}){
+ const A=api();if(!supported())throw Error("La reconnaissance vocale n’est pas disponible dans ce navigateur.");
+ if(local&&!localApi())throw Error("Le moteur vocal hors connexion n’est pas disponible.");
+ const r=new A();r.lang=lang;r.continuous=false;r.interimResults=true;r.maxAlternatives=1;
+ if(local){r.processLocally=true;if(r.processLocally!==true)throw Error("Impossible de garantir la reconnaissance locale.")}
+ else if("processLocally" in r)r.processLocally=false;
+ let finished=false,finalText="",failure=null,limit=null,grace=null;
+ function clear(){if(limit!==null)clearTimeout(limit);if(grace!==null)clearTimeout(grace);limit=grace=null}
+ function detach(){r.onstart=r.onresult=r.onerror=r.onend=r.onspeechend=null}
+ function finalize(){if(finished)return;finished=true;clear();detach();
+  try{if(failure)onError(failure);else if(finalText.trim())onResult(finalText.trim().slice(0,500));else onError(message["no-speech"])}finally{onEnd()}}
+ function abort(){if(finished)return;finished=true;clear();detach();try{r.abort()}catch(e){}}
+ function stop(){if(finished)return;onStatus("Traitement de ta phrase…");try{r.stop()}catch(e){}if(!finished&&grace===null)grace=setTimeout(()=>{if(!finished){try{r.abort()}catch(e){}if(!finished){failure=failure||"La dictée a expiré. Réessaie.";finalize()}}},4000)}
+ r.onstart=()=>{if(!finished)onStatus("Je t’écoute…")};
+ r.onresult=e=>{
+  if(finished)return;
+  let final=[],interim=[];
+  for(let i=0;i<e.results.length;i++){const a=e.results[i];const t=a[0]?.transcript||"";(a.isFinal?final:interim).push(t)}
+  finalText=final.join(" ").trim();
+  onPartial([finalText,interim.join(" ")].filter(Boolean).join(" ").trim().slice(0,500));
+ };
+ r.onspeechend=()=>{if(!finished)stop()};
+ r.onerror=e=>{if(finished)return;failure=message[e.error]||("Reconnaissance impossible : "+String(e.error||"erreur"));try{r.abort()}catch(_){}if(!finished)finalize()};
+ r.onend=()=>finalize();
+ function start(){if(finished)throw Error("Écoute déjà terminée.");try{r.start();if(!finished)limit=setTimeout(stop,18000)}catch(e){failure=e.name==="NotAllowedError"?message["not-allowed"]:String(e.message||e);finalize()}}
+ return {start,stop,abort,get active(){return !finished}};
+}
+root.MerveillesVoice={supported,status,install,create};
+})(window);
+
+</script><script>
+/* Profils de synthèse vocale locale, réglables par contact.
+ * La voix native n'expose pas de flux PCM au navigateur : hauteur/débit
+ * sont transmis au moteur de synthèse. Le timbre dépend de la voix locale choisie.
+ */
+(function(root){
+"use strict";
+const profiles={
+ santa:{label:"Grave et chaleureuse",pitch:.66,rate:.83,role:"male",slot:0,sample:"Ho ho ho ! Bonjour, je suis le Père Noël. Tout va bien dans mon atelier."},
+ elf:{label:"Aiguë et espiègle",pitch:1.43,rate:1.13,role:"youth",slot:2,sample:"Coucou ! Je suis Fripouille ! J'ai encore une surprise rigolote !"},
+ mrs:{label:"Douce et maternelle",pitch:1.04,rate:.87,role:"female",slot:0,sample:"Bonjour mon petit rayon de soleil. Je viens de préparer de délicieux biscuits."},
+ reindeer:{label:"Reniflements et clochettes",pitch:.95,rate:.95,role:"animal",slot:0,sample:""},
+ bunny:{label:"Enjouée et bondissante",pitch:1.21,rate:1.07,role:"youth",slot:4,sample:"Hop hop ! Bonjour ! Viens voir mes jolis œufs en chocolat !"},
+ mouse:{label:"Petite et délicate",pitch:1.55,rate:.85,role:"female",slot:1,sample:"Chut, coucou ! Je suis la Petite Souris. Les étoiles brillent cette nuit."},
+ jack:{label:"Grave et théâtrale",pitch:.76,rate:.90,role:"male",slot:1,sample:"Bonsoir ! Ici Mister Jack, le maître des lanternes et des surprises !"},
+ scarecrow:{label:"Tendre et souriante",pitch:1.10,rate:.94,role:"youth",slot:3,sample:"Coucou ! Moi, c'est Potiron. Regarde comme les citrouilles sourient !"},
+ cupid:{label:"Légère et angélique",pitch:1.48,rate:.96,role:"youth",slot:5,sample:"Coucou ! Je suis Cupidon, le petit ange de la gentillesse."},
+ leprechaun:{label:"Vive et malicieuse",pitch:.95,rate:1.15,role:"male",slot:2,sample:"Bonjour ! C'est Lucky. Un trèfle magique et une petite énigme, ça te dit ?"}
+};
+const generic={label:"Personnalisée",pitch:1,rate:1,role:"neutral",slot:0,sample:"Bonjour ! Je suis heureux de discuter avec toi."};
+const clamp=(v,d,min,max)=>typeof v==="number"&&Number.isFinite(v)?Math.max(min,Math.min(max,v)):d;
+const defaults=c=>({...generic,...(Object.hasOwn(profiles,c?.id)?profiles[c.id]:{pitch:clamp(c?.pitch,1,.55,1.65)})});
+function profile(c){
+ const def=defaults(c),s=c?.voiceSettings||{};
+ return {...def,pitch:clamp(s.pitch,def.pitch,.55,1.65),rate:clamp(s.rate,def.rate,.7,1.3),voiceURI:typeof s.voiceURI==="string"?s.voiceURI.slice(0,200):""};
+}
+function voices(){
+ try{return Array.from(root.speechSynthesis?.getVoices()||[]).filter(v=>v.localService===true&&/^fr([-_]|$)/i.test(v.lang||"")).sort((a,b)=>(/^fr[-_]FR$/i.test(b.lang)?1:0)-(/^fr[-_]FR$/i.test(a.lang)?1:0)||String(a.name||"").localeCompare(String(b.name||"")))}catch(e){return []}
+}
+function voiceKey(v){return String(v.voiceURI||v.name||v.lang||"")}
+function choose(c,list=voices()){
+ const p=profile(c);
+ if(!list.length)return null;
+ const chosen=p.voiceURI&&list.find(v=>voiceKey(v)===p.voiceURI);if(chosen)return chosen;
+ // SpeechSynthesisVoice ne renseigne pas officiellement l'âge ni le genre.
+ // Les noms explicites sont des indices uniquement ; toutes les voix restent réglables.
+ const male=/\b(male|homme|masculin|thomas|henri|paul|nicolas|guillaume|alain)\b/i,female=/\b(female|femme|féminin|amélie|amelie|audrey|julie|céline|celine|marie|virginie|denise)\b/i;
+ const pattern=p.role==="male"?male:["female","youth"].includes(p.role)?female:null;
+ const matches=pattern?list.filter(v=>pattern.test(v.name||"")):[];
+ const pool=matches.length?matches:list;
+ return pool[p.slot%pool.length];
+}
+function utterance(c,text){
+ const p=profile(c),v=choose(c),U=root.SpeechSynthesisUtterance;
+ if(!v||typeof U!=="function")return null;
+ const u=new U(String(text));u.voice=v;u.lang=v.lang;u.pitch=p.pitch;u.rate=p.rate;u.volume=1;return u;
+}
+// Renne : sons originaux, non parlés. Une piste par composante, stoppable.
+function reindeerSound(ctx,c){
+ const p=profile(c);
+ const nodes=[];
+ try{
+  const time=ctx.currentTime,scale=1/p.rate,h=p.pitch;
+  const make=(from,to,dur,delay,type,vol)=>{
+   const start=time+delay*scale,end=start+dur*scale,o=ctx.createOscillator(),g=ctx.createGain();nodes.push({o,g});
+   o.type=type;o.frequency.setValueAtTime(from*h,start);o.frequency.exponentialRampToValueAtTime(to*h,end);
+   g.gain.setValueAtTime(.001,start);g.gain.exponentialRampToValueAtTime(vol,start+.035*scale);g.gain.exponentialRampToValueAtTime(.001,end);
+   o.connect(g);g.connect(ctx.destination);o.start(start);o.stop(end);
+  };
+  make(170,82,.45,0,"triangle",.13);make(85,53,.39,.09,"sawtooth",.035);
+  make(950,820,.085,.48,"sine",.05);make(1270,1120,.1,.56,"sine",.045);
+ }catch(e){}
+ let stopped=false;return {duration:Math.ceil(.72/p.rate*1000),stop(){if(stopped)return;stopped=true;for(const {o,g} of nodes){try{o.stop()}catch(e){}try{o.disconnect();g.disconnect()}catch(e){}}}};
+}
+root.MerveillesVoices={defaults,profile,voices,voiceKey,choose,utterance,reindeerSound};
+})(window);
+
+</script><script>
+/* Appels fictifs directs avec dictée sur action explicite et voix de synthèse locale. */
 (function(root){
 "use strict";
 let current=null,serial=0;
@@ -401,12 +533,12 @@ function stopCamera(x){
 function stopSpeech(x){
  if(x.speechRaf)cancelAnimationFrame(x.speechRaf);x.speechRaf=0;
  if(x.speechTimer){clearTimeout(x.speechTimer);x.timers.delete(x.speechTimer);x.speechTimer=0}
- if(x.avatar)x.avatar.setLevel(0);root.__merveillesViseme=null;
+ if(x.animalSound){x.animalSound.stop();x.animalSound=null}if(x.avatar)x.avatar.setLevel(0);root.__merveillesViseme=null;
  x.utterance=null;if(root.speechSynthesis)root.speechSynthesis.cancel();x.speaking=false;
 }
 function close(){
  if(!current)return;const x=current;x.closed=true;current=null;++serial;
- x.timers.forEach(clearTimeout);x.timers.clear();stopSpeech(x);stopCamera(x);
+ x.timers.forEach(clearTimeout);x.timers.clear();cancelMic(x,false);stopSpeech(x);stopCamera(x);
  if(x.avatar)try{x.avatar.destroy()}catch(e){}
  if(x.audio)try{x.audio.close().catch(()=>{})}catch(e){}
  const el=$("genericCall");if(el){el.hidden=true;el.replaceChildren()}
@@ -420,7 +552,12 @@ function tone(x,f,seconds=.19,wait=0,kind="sine",vol=.075,end=f){
  catch(e){}
 }
 function ring(x){tone(x,440,.30,0,"sine",.052);tone(x,480,.30,.34,"sine",.052)}
-function grunt(x){tone(x,170,.45,0,"triangle",.13,82);tone(x,85,.39,.09,"sawtooth",.035,53);tone(x,950,.085,.48,"sine",.05,820);tone(x,1270,.1,.56,"sine",.045,1120);if(x.avatar){x.avatar.turn(.32);x.avatar.lift(4);later(x,()=>{x.avatar.turn(0);x.avatar.lift(0)},580)}}
+function grunt(x){
+ const p=root.MerveillesVoices.profile(x.contact);
+ if(x.audio)x.animalSound=root.MerveillesVoices.reindeerSound(x.audio,x.contact);
+ if(x.avatar){x.avatar.turn(.32);x.avatar.lift(4);later(x,()=>{x.avatar.turn(0);x.avatar.lift(0)},580/p.rate)}
+ $("gcVoice").textContent="Voix du renne · reniflements et clochettes";
+}
 function attachPortrait(x){
  const host=$("gcPortrait");host.replaceChildren();
  if(!isPhoto(x.contact.photo)){const e=document.createElement("div");e.className="gc-emoji";e.textContent=x.contact.emoji||"✦";host.append(e);return}
@@ -442,26 +579,120 @@ function speak(x,text){
  stopSpeech(x);$("gcSubtitle").textContent=String(text);$("gcStatus").textContent="En ligne";
  if(x.contact.id==="reindeer"){grunt(x);return}
  x.speaking=true;
- const rig=root.MerveillesRig,motion=rig?.createSpeechMotion(String(text),.96);
+ const profile=root.MerveillesVoices.profile(x.contact),rig=root.MerveillesRig,motion=rig?.createSpeechMotion(String(text),profile.rate);
  let started=performance.now();
  function frame(t){
   if(!valid(x)||!x.speaking)return;
   const v=motion?.sample(t)||{open:.2+.15*Math.sin(t/120),wide:1,round:.2};
   root.__merveillesViseme={wide:v.wide,round:v.round,at:t};
   if(x.avatar)x.avatar.setLevel(v.open);
-  if(t-started>Math.max(1800,Math.min(19000,(motion?.total||text.length*65)+1400))){stopSpeech(x);return}
+  if(t-started>(x.utterance?90000:Math.max(1800,Math.min(25000,(motion?.total||text.length*65/profile.rate)+1400)))){stopSpeech(x);return}
   x.speechRaf=requestAnimationFrame(frame);
  }
  x.speechRaf=requestAnimationFrame(frame);
- let voice=null;
- try{voice=root.speechSynthesis?.getVoices().find(v=>v.localService&&/^fr([-_]|$)/i.test(v.lang))}catch(e){}
- if(voice&&typeof SpeechSynthesisUtterance==="function"){
-  const u=new SpeechSynthesisUtterance(String(text));u.voice=voice;u.lang=voice.lang;u.pitch=Math.max(.5,Math.min(1.7,x.contact.pitch||1));u.rate=.96;
+ let u=null;
+ try{u=root.MerveillesVoices.utterance(x.contact,text)}catch(e){}
+ if(u){
   u.onboundary=e=>{if(valid(x)&&motion)motion.sync(e.charIndex,performance.now())};
   u.onend=u.onerror=()=>{if(valid(x)&&x.utterance===u){x.utterance=null;stopSpeech(x)}};
-  x.utterance=u;try{speechSynthesis.speak(u)}catch(e){x.utterance=null}
-  $("gcVoice").textContent="Voix française locale";
+  x.utterance=u;try{speechSynthesis.speak(u);$("gcVoice").textContent="Voix française locale · "+profile.label}catch(e){x.utterance=null;$("gcVoice").textContent="Synthèse vocale indisponible · sous-titres"}
  }else $("gcVoice").textContent="Sous-titres · voix française locale indisponible";
+
+}
+function transcript(text,final=false){
+ const box=$("gcTranscript"),label=$("gcTranscriptLabel"),value=$("gcTranscriptText");if(!box||!value||!label)return;
+ box.hidden=!text;label.textContent=final?"Phrase comprise":"Transcription en direct";value.textContent=text||"";
+}
+function micNotice(text){const el=$("gcMicStatus");if(el)el.textContent=text}
+function micButtons(x){
+ if(!valid(x))return;
+ const a=$("gcMicLocal"),b=$("gcMicNet"),box=$("gcMicBar");
+ if(!a||!b||!box)return;
+ box.hidden=!x.connected;
+ if(x.mic){
+  a.disabled=x.mic.mode!=="local";b.disabled=x.mic.mode!=="net";
+  a.textContent=x.mic.mode==="local"?"■ Terminer":"🎙 Parler hors ligne";b.textContent=x.mic.mode==="net"?"■ Terminer":"Micro (Internet)";
+ }else{
+  a.disabled=!!x.replyPending||!!x.micChecking||!["available","downloadable","downloading","unknown"].includes(x.localStatus);
+  b.disabled=!!x.replyPending||!root.MerveillesVoice?.supported();
+  a.textContent=x.localStatus==="downloadable"?"Installer la voix FR":x.localStatus==="downloading"?"Langue en cours…":"🎙 Parler hors ligne";
+  b.textContent="Micro (Internet)";
+ }
+ a.setAttribute("aria-pressed",String(x.mic?.mode==="local"));b.setAttribute("aria-pressed",String(x.mic?.mode==="net"));
+}
+async function checkMic(x,announce=true){
+ if(!valid(x))return;
+ x.micChecking=true;micButtons(x);
+ const v=root.MerveillesVoice;
+ x.localStatus=v?await v.status():"unsupported";
+ if(!valid(x))return;
+ x.micChecking=false;micButtons(x);
+ if(!announce||x.mic)return;
+ if(x.localStatus==="available")micNotice("Micro hors connexion prêt. Appuie pour parler, puis marque une pause.");
+ else if(x.localStatus==="downloadable")micNotice("Télécharge le pack français une seule fois pour parler sans Internet.");
+ else if(x.localStatus==="downloading")micNotice("Le pack français est en cours de téléchargement. Tu peux écrire en attendant.");
+ else if(v?.supported())micNotice("Micro hors connexion non disponible. Le micro Internet est facultatif.");
+ else micNotice("Micro indisponible dans ce navigateur. Tu peux utiliser le clavier.");
+}
+function cancelMic(x,restore=true){
+ const m=x.mic;if(!m)return;x.mic=null;try{m.ctrl?.abort()}catch(e){}
+ if(restore&&valid(x)){const input=$("gcInput");input.disabled=false;input.value=m.before;transcript("");micButtons(x);micNotice("Micro coupé.")}
+}
+async function submitTurn(x,text){
+ if(!valid(x)||!x.connected||x.replyPending)return;
+ text=String(text||"").trim().slice(0,500);if(!text)return;
+ cancelMic(x,false);stopSpeech(x);
+ const input=$("gcInput");input.value="";x.replyPending=true;input.disabled=true;
+ const submit=$("gcSend");if(submit)submit.disabled=true;
+ micButtons(x);$("gcStatus").textContent="Réfléchit…";
+ try{
+  const c=x.contact;
+  const r=c.id==="reindeer"?{text:"*Rrrr… reniflements, grognements et clochettes !*",kind:"demo"}:await x.reply(c,text);
+  if(!valid(x))return;
+  const result=typeof r==="string"?{text:r,kind:"demo"}:r;
+  x.record(c,text,result.text,result.kind);speak(x,result.text);
+ }catch(e){if(valid(x)){$("gcStatus").textContent="En ligne";$("gcSubtitle").textContent="Réponse indisponible : "+String(e.message||e);input.value=text}}
+ finally{if(valid(x)){x.replyPending=false;input.disabled=false;if(submit)submit.disabled=false;micButtons(x)}}
+}
+async function toggleMic(x,mode){
+ if(!valid(x)||!x.connected||x.replyPending)return;
+ if(x.mic){if(x.mic.mode===mode)x.mic.ctrl?.stop();return}
+ const v=root.MerveillesVoice;if(!v?.supported()){micNotice("Reconnaissance indisponible. Utilise le clavier.");return}
+ if(mode==="local"&&x.localStatus!=="available"){
+  if(x.localStatus==="downloadable"){
+   x.micChecking=true;micButtons(x);micNotice("Installation du français hors connexion…");
+   const installed=await v.install();if(!valid(x))return;
+   await checkMic(x,false);if(!valid(x))return;
+   micNotice(installed&&x.localStatus==="available"?"Français installé. Appuie de nouveau sur Parler hors ligne.":"Installation non confirmée. Réessaie ou utilise le clavier.");
+  }else await checkMic(x);
+  return;
+ }
+ if(mode==="net"&&!x.netAllowed){
+  if(!root.confirm("Autorisation parentale : utiliser la reconnaissance vocale standard du navigateur ? Elle peut transmettre l’audio au service vocal du navigateur et nécessiter Internet. Merveilles ne sauvegarde que le texte reconnu. Le micro ne sera actif que lorsque tu appuies sur le bouton. Annuler laisse le micro désactivé."))return;
+  x.netAllowed=true;
+ }
+ // Couper la synthèse avant l'écoute évite que le personnage se réponde à lui-même.
+ stopSpeech(x);
+ const input=$("gcInput"),m={mode,before:input.value,ctrl:null,result:null,error:null};
+ x.mic=m;input.value="";input.disabled=true;transcript("En attente de tes paroles…");
+ $("gcSubtitle").textContent="";$("gcStatus").textContent="Micro en préparation…";micNotice("Autorisation du microphone…");micButtons(x);
+ try{
+  m.ctrl=v.create({local:mode==="local",
+   onStatus:t=>{if(valid(x)&&x.mic===m){micNotice(t);$("gcStatus").textContent=t}},
+   onPartial:t=>{if(valid(x)&&x.mic===m){input.value=t;transcript(t||"En attente de tes paroles…")}},
+   onResult:t=>{if(valid(x)&&x.mic===m)m.result=t},
+   onError:t=>{if(valid(x)&&x.mic===m)m.error=t},
+   onEnd:()=>{
+    if(!valid(x)||x.mic!==m)return;
+    x.mic=null;input.disabled=false;micButtons(x);
+    $("gcStatus").textContent="En ligne";
+    if(m.error){input.value=m.before;transcript("");micNotice(m.error);return}
+    if(m.result){input.value=m.result;transcript(m.result,true);micNotice("Phrase transmise au personnage.");submitTurn(x,m.result)}
+    else{input.value=m.before;transcript("");micNotice("Je n’ai rien entendu. Réessaie.")}
+   }
+  });
+  m.ctrl.start();
+ }catch(e){cancelMic(x,true);$("gcStatus").textContent="En ligne";micNotice(String(e.message||e))}
 }
 async function toggleCamera(x){
  if(!valid(x)||x.camPending)return;
@@ -477,34 +708,24 @@ async function toggleCamera(x){
 }
 function start(contact,options){
  close();
- const x={contact,landmarks:options.landmarks||null,reply:options.reply,record:options.record,onClose:options.onClose,timers:new Set(),closed:false,stream:null,camPending:false,avatar:null,audio:null,speechRaf:0,speaking:false,connected:false,id:++serial};current=x;
+ const x={contact,landmarks:options.landmarks||null,reply:options.reply,record:options.record,onClose:options.onClose,timers:new Set(),closed:false,stream:null,camPending:false,avatar:null,audio:null,speechRaf:0,speaking:false,connected:false,localStatus:"unknown",mic:null,micChecking:false,netAllowed:false,id:++serial};current=x;
  const host=$("genericCall");host.hidden=false;
- host.innerHTML='<div class="gc-stage"><div id="gcPortrait" class="gc-portrait"></div><video id="gcSelf" class="gc-self" autoplay muted playsinline hidden></video><div class="gc-top"><strong id="gcName"></strong><span id="gcStatus">Appel en cours…</span></div><div class="gc-subtitle" id="gcSubtitle" aria-live="polite"></div></div><div class="gc-controls"><div class="gc-actions"><button type="button" id="gcCamera" aria-pressed="false">Activer caméra</button><button type="button" id="gcHang">Raccrocher</button></div><form id="gcForm" hidden><label for="gcInput">Écrire dans l’appel</label><div><input id="gcInput" maxlength="500" placeholder="Ton message…" autocomplete="off"><button id="gcSend" type="submit">Envoyer</button></div></form><small id="gcVoice">Appel fictif · caméra locale facultative · pas de reconnaissance vocale.</small></div>';
+ host.innerHTML='<div class="gc-stage"><div id="gcPortrait" class="gc-portrait"></div><video id="gcSelf" class="gc-self" autoplay muted playsinline hidden></video><div class="gc-top"><strong id="gcName"></strong><span id="gcStatus">Appel en cours…</span></div><div class="gc-subtitle" id="gcSubtitle" aria-live="polite"></div></div><div class="gc-controls"><div class="gc-actions"><button type="button" id="gcCamera" aria-pressed="false">Activer caméra</button><button type="button" id="gcHang">Raccrocher</button></div><div id="gcMicBar" class="gc-micbar" hidden><div class="gc-mic-actions"><button type="button" id="gcMicLocal" aria-pressed="false">🎙 Parler hors ligne</button><button type="button" id="gcMicNet" aria-pressed="false">Micro (Internet)</button></div><div id="gcMicStatus" role="status" aria-live="polite"></div><div id="gcTranscript" class="gc-transcript" hidden><strong id="gcTranscriptLabel">Transcription en direct</strong><div id="gcTranscriptText"></div></div></div><form id="gcForm" hidden><label for="gcInput">Écrire dans l’appel</label><div><input id="gcInput" maxlength="500" placeholder="Ton message…" autocomplete="off"><button id="gcSend" type="submit">Envoyer</button></div></form><small id="gcVoice">Appel fictif · caméra facultative · micro coupé hors écoute.</small></div>';
  $("gcName").textContent=contact.name;attachPortrait(x);initAudio(x);ring(x);later(x,()=>ring(x),1350);
  $("gcCamera").onclick=()=>toggleCamera(x);$("gcHang").onclick=()=>{close();options.onClose()};
- $("gcForm").onsubmit=async e=>{
-  e.preventDefault();if(!valid(x)||!x.connected||x.replyPending)return;
-  const input=$("gcInput"),text=input.value.trim();if(!text)return;
-  input.value="";x.replyPending=true;input.disabled=true;
-  const submit=$("gcSend");if(submit)submit.disabled=true;
-  $("gcStatus").textContent="Réfléchit…";
-  try{
-   const r=contact.id==="reindeer"?{text:"*Rrrr… reniflements, grognements et clochettes !*",kind:"demo"}:await x.reply(contact,text);
-   if(!valid(x))return;
-   const result=typeof r==="string"?{text:r,kind:"demo"}:r;
-   x.record(contact,text,result.text,result.kind);speak(x,result.text);
-  }catch(e){if(valid(x)){$("gcStatus").textContent="En ligne";$("gcSubtitle").textContent="Réponse IA indisponible : "+String(e.message||e);input.value=text}}
-  finally{if(valid(x)){x.replyPending=false;input.disabled=false;if(submit)submit.disabled=false}}
- };
+ $("gcMicLocal").onclick=()=>toggleMic(x,"local");$("gcMicNet").onclick=()=>toggleMic(x,"net");
+ $("gcForm").onsubmit=e=>{e.preventDefault();if(!x.mic)return submitTurn(x,$("gcInput").value)};
+ micButtons(x);
+
  if(options.noAnswer){later(x,()=>ring(x),2700);later(x,()=>{$("gcStatus").textContent="Pas de réponse";$("gcSubtitle").textContent="Le Père Noël est très occupé. Tu peux rappeler plus tard ou lui écrire.";},4800);return}
 
  later(x,()=>{
-  x.connected=true;$("gcStatus").textContent="En ligne";$("gcForm").hidden=false;
+  x.connected=true;$("gcStatus").textContent="En ligne";$("gcForm").hidden=false;micButtons(x);checkMic(x);
   const greetings={santa:"Ho ho ho ! Bonjour, c’est le Père Noël. Je fais une petite pause, comment vas-tu ?",elf:"Coucou ! C'est Fripouille, je fais une petite pause à l'atelier. Comment vas-tu ?",mrs:"Bonjour ! C'est la Mère Noël. Je suis ravie de te parler depuis la maison du Pôle Nord.",bunny:"Hop hop ! Bonjour ! Je fais des chocolats et je décore de jolis œufs. Que veux-tu raconter ?",mouse:"Coucou ! La Petite Souris est là. Je fabrique des étoiles en papier dans mon petit atelier.",reindeer:"*Reniflement… Le renne secoue ses clochettes et grogne !*",jack:"Bonsoir ! Ici Mister Jack, depuis la ville des lanternes. Je prépare une fête drôle et pleine de surprises !",scarecrow:"Coucou ! C’est Potiron, ton épouvantail du jardin imaginaire. Les citrouilles sourient aujourd’hui !",cupid:"Coucou ! C’est Cupidon, le petit ange ! Je suis dans mon jardin de nuages. On invente une carte gentille ?",leprechaun:"Bonjour, c’est Lucky le leprechaun ! Bienvenue dans mon vallon des trèfles. Tu veux une petite histoire ?"};
   speak(x,(options.transfer&&contact.id!=="reindeer"?"Le Père Noël est occupé, je prends son appel. ":"")+(greetings[contact.id]||contact.greeting||"Bonjour ! Heureux de discuter dans notre univers imaginaire."));
  },2100+Math.random()*800);
 }
-document.addEventListener("visibilitychange",()=>{if(document.hidden&&current){stopCamera(current);stopSpeech(current)}});
+document.addEventListener("visibilitychange",()=>{if(document.hidden&&current){cancelMic(current,true);stopCamera(current);stopSpeech(current);$("gcStatus").textContent=current.connected?"En ligne":"Appel en cours…"}});
 root.addEventListener("pagehide",close);
 root.GenericCall={start,close,get active(){return !!current},get contactId(){return current?.contact.id||null}};
 })(window);
@@ -637,7 +858,7 @@ function eventFor(c){const season={jack:"Mister Jack décore ses lanternes et pr
 function timeLabel(t){const d=new Date(t);return d.toDateString()===new Date().toDateString()?d.toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"}):d.toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit"})}
 function lastMessage(c){return chat(c.id).at(-1)}
 const nav=[["chat","◉","Messages"],["characters","♧","Personnages"],["world","✧","Univers"],["calls","☎","Appels"],["settings","⚙","Réglages"]];
-function renderNav(){for(const id of ["rail","mobileNav"]){$(id).innerHTML=nav.map(([v,i,t])=>'<button data-tab="'+v+'" class="'+(v===tab?"active":"")+'"><span>'+i+'</span><span>'+t+'</span></button>').join("")+(id==="rail"?'<div class="spacer"></div><div class="version">V2.7</div>':"");$(id).querySelectorAll("button").forEach(b=>b.onclick=()=>navigate(b.dataset.tab))}
+function renderNav(){for(const id of ["rail","mobileNav"]){$(id).innerHTML=nav.map(([v,i,t])=>'<button data-tab="'+v+'" class="'+(v===tab?"active":"")+'"><span>'+i+'</span><span>'+t+'</span></button>').join("")+(id==="rail"?'<div class="spacer"></div><div class="version">V2.9</div>':"");$(id).querySelectorAll("button").forEach(b=>b.onclick=()=>navigate(b.dataset.tab))}
 }
 function renderContacts(){const q=$("search").value.trim().toLowerCase();const cs=state.contacts.filter(c=>(c.name+" "+c.place).toLowerCase().includes(q)).sort((a,b)=>(lastMessage(b)?.at||0)-(lastMessage(a)?.at||0));$("contacts").innerHTML=cs.map(c=>{const m=lastMessage(c);return '<button class="contact '+(selected===c.id&&tab==="chat"?"selected":"")+'" data-contact="'+E(c.id)+'">'+avatar(c)+'<div class="contact-main"><strong>'+E(c.name)+'</strong><span class="preview">'+E(pending[c.id]?"Écrit une réponse…":(m?(m.role==="user"?"Vous : ":"")+(m.text||"Photo"):"Commencer une discussion"))+'</span></div><span class="stamp">'+(m?timeLabel(m.at):"")+'</span></button>'}).join("")||'<div class="empty">Aucun personnage trouvé.</div>';$("contacts").querySelectorAll("button").forEach(b=>b.onclick=()=>openChat(b.dataset.contact))}
 function renderEngine(){const label=state.settings.mode==="demo"?"Simulation":ready?"IA CPU prête":"IA CPU · à charger";$("engineLabel").textContent=label;$("engine").classList.toggle("ready",state.settings.mode==="local"&&ready)}
@@ -735,21 +956,93 @@ async function generate(id){
 }
 async function replyForCall(c,text){if(state.settings.mode!=="local")return {text:demoReply(c,text),kind:"demo"};return window.MerveillesAI.generate(c,text,chat(c.id),eventFor(c))}
 function refreshChat(id){renderContacts();renderEngine();if(tab==="chat"&&selected===id){renderMessages();renderError()}}
-function speak(text,c){if(!text||!("speechSynthesis"in window)){toast("Synthèse vocale locale indisponible.");return}const v=speechSynthesis.getVoices().find(v=>v.localService&&/^fr(-|_)/i.test(v.lang));if(!v){toast("Aucune voix française locale détectée. Installe une voix hors connexion dans les réglages de l'appareil.");return}speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.voice=v;u.lang=v.lang;u.pitch=c.pitch||1;u.rate=.95;speechSynthesis.speak(u)}
+/* Contrôles de voix dans le formulaire profil. Aucune modification avant Enregistrer. */
+let voicePreviewStop=null,voiceEditorListener=null;
+function stopVoicePreview(){
+ if(voicePreviewStop){const stop=voicePreviewStop;voicePreviewStop=null;try{stop()}catch(e){}}
+}
+function unbindVoiceEditor(){
+ stopVoicePreview();
+ if(voiceEditorListener){window.speechSynthesis?.removeEventListener?.("voiceschanged",voiceEditorListener);voiceEditorListener=null}
+}
+function voiceEditorHTML(c){
+ const p=window.MerveillesVoices.profile(c),animal=c.id==="reindeer";
+ return '<section class="voice-editor"><h3>Voix du personnage</h3><p class="caption">'+E(p.label)+'</p>'+
+ (animal?'<p class="caption">En appel, les rennes parlent avec des reniflements et des clochettes.</p>':'<div class="field"><label for="pVoiceSelect">Timbre · voix française du téléphone</label><select id="pVoiceSelect"></select></div>')+
+ '<div class="field"><label for="pVoicePitch">Hauteur (grave ↔ aiguë) <output id="pVoicePitchValue"></output></label><input id="pVoicePitch" type="range" min="0.55" max="1.65" step="0.01" value="'+p.pitch+'"></div>'+
+ '<div class="field"><label for="pVoiceRate">Rythme (lent ↔ rapide) <output id="pVoiceRateValue"></output></label><input id="pVoiceRate" type="range" min="0.70" max="1.30" step="0.01" value="'+p.rate+'"></div>'+
+ '<div class="actions"><button type="button" class="primary" id="pVoiceTest">▶ Écouter la voix</button><button type="button" class="secondary" id="pVoiceReset">Voix d’origine</button></div><p id="pVoiceStatus" class="caption" role="status" aria-live="polite"></p></section>';
+}
+function readVoiceEditor(){
+ return {pitch:Number($("pVoicePitch").value),rate:Number($("pVoiceRate").value),voiceURI:$("pVoiceSelect")?.value||""};
+}
+function bindVoiceEditor(c){
+ unbindVoiceEditor();
+ const V=window.MerveillesVoices,animal=c.id==="reindeer",initial=V.profile(c);
+ let wanted=initial.voiceURI||"";
+ const select=$("pVoiceSelect");
+ function fill(){
+  if(!select)return;const list=V.voices();
+  // Ne pas perdre un choix enregistré lorsque Chrome n'a pas encore chargé ses voix.
+  select.innerHTML='<option value="">Automatique · selon le personnage</option>'+list.map(v=>'<option value="'+E(V.voiceKey(v))+'">'+E(v.name||v.lang)+' ('+E(v.lang)+')</option>').join("")+(wanted&&!list.some(v=>V.voiceKey(v)===wanted)?'<option value="'+E(wanted)+'">Voix enregistrée (indisponible)</option>':'');
+  select.value=wanted;
+  $("pVoiceStatus").textContent=list.length?list.length+" voix française(s) locale(s) détectée(s).":"Aucune voix française hors connexion détectée. Installe-en une dans les réglages Android.";
+ }
+ if(select){fill();select.onchange=()=>{wanted=select.value};voiceEditorListener=fill;window.speechSynthesis?.addEventListener?.("voiceschanged",fill)}
+ function update(){
+  $("pVoicePitchValue").textContent=Number($("pVoicePitch").value).toFixed(2).replace(".",",");
+  $("pVoiceRateValue").textContent=Number($("pVoiceRate").value).toFixed(2).replace(".",",")+" ×";
+ }
+ $("pVoicePitch").oninput=$("pVoiceRate").oninput=update;update();
+ $("pVoiceReset").onclick=()=>{stopVoicePreview();const d=V.defaults(c);$("pVoicePitch").value=d.pitch;$("pVoiceRate").value=d.rate;wanted="";if(select)fill();update();$("pVoiceStatus").textContent="Réglages d’origine restaurés. Enregistre pour les appliquer."};
+ $("pVoiceTest").onclick=async()=>{
+  stopVoicePreview();const preview={...c,voiceSettings:readVoiceEditor()};
+  if(animal){
+   const A=window.AudioContext||window.webkitAudioContext;if(!A){$("pVoiceStatus").textContent="Audio local indisponible.";return}
+   let ctx;try{
+    ctx=new A();let sound=null,timer=null,active=true;
+    const stop=()=>{active=false;clearTimeout(timer);sound?.stop();ctx.close().catch(()=>{})};voicePreviewStop=stop;
+    await ctx.resume();if(!active)return;
+    sound=V.reindeerSound(ctx,preview);timer=setTimeout(()=>{if(voicePreviewStop===stop){stopVoicePreview();$("pVoiceStatus").textContent="Aperçu terminé."}},sound.duration+50);
+    $("pVoiceStatus").textContent="Aperçu des sons du renne…";
+   }catch(e){stopVoicePreview();$("pVoiceStatus").textContent="Impossible de produire le son."}return
+  }
+  const u=V.utterance(preview,V.profile(c).sample);
+  if(!u){$("pVoiceStatus").textContent="Voix locale indisponible. Installe une voix française hors connexion.";return}
+  window.speechSynthesis.cancel();const stop=()=>window.speechSynthesis.cancel();voicePreviewStop=stop;
+  u.onend=()=>{if(voicePreviewStop===stop){voicePreviewStop=null;$("pVoiceStatus").textContent="Aperçu terminé."}};
+  u.onerror=()=>{if(voicePreviewStop===stop){voicePreviewStop=null;$("pVoiceStatus").textContent="La synthèse vocale n’a pas fonctionné."}};
+  $("pVoiceStatus").textContent="Écoute : "+(u.voice.name||"voix française")+"…";try{window.speechSynthesis.speak(u)}catch(e){voicePreviewStop=null;$("pVoiceStatus").textContent="La synthèse vocale n’a pas fonctionné."}
+ };
+}
+
+function speak(text,c){
+ if(!text)return;
+ stopVoicePreview();
+ if(c.id==="reindeer"){
+  const A=window.AudioContext||window.webkitAudioContext;if(!A){toast("Audio local indisponible.");return}
+  try{const ctx=new A();let active=true,sound=null,timer=null;const stop=()=>{active=false;clearTimeout(timer);sound?.stop();ctx.close().catch(()=>{})};voicePreviewStop=stop;
+   ctx.resume().then(()=>{if(!active)return;sound=window.MerveillesVoices.reindeerSound(ctx,c);timer=setTimeout(()=>{if(voicePreviewStop===stop)stopVoicePreview()},sound.duration+50)}).catch(()=>{if(voicePreviewStop===stop)stopVoicePreview()});
+  }catch(e){toast("Impossible de produire les sons du renne.");}return
+ }
+ const u=window.MerveillesVoices.utterance(c,text);
+ if(!u){toast("Aucune voix française locale détectée. Installe une voix hors connexion dans les réglages de l'appareil.");return}
+ try{window.speechSynthesis.cancel();window.speechSynthesis.speak(u)}catch(e){toast("Synthèse vocale locale indisponible.")}
+}
 function renderCharacters(){$("main").innerHTML='<div class="page"><h1>Personnages</h1><p class="lead">Crée un univers, une personnalité et des souvenirs pour chaque contact.</p><div class="actions" style="margin-bottom:15px"><button class="primary" id="createChar">＋ Nouveau personnage</button></div><div class="card-grid">'+state.contacts.map(c=>'<div class="card">'+avatar(c,"big")+'<h3 style="margin-top:10px">'+E(c.name)+'</h3><p>'+E(c.place||"Univers imaginaire")+'</p><div class="actions"><button class="primary" data-open="'+E(c.id)+'">Message</button><button class="secondary" data-call="'+E(c.id)+'">Visio</button><button class="secondary" data-edit="'+E(c.id)+'">Modifier</button></div></div>').join("")+'</div></div>';$("createChar").onclick=()=>editCharacter();$("main").querySelectorAll("[data-open]").forEach(b=>b.onclick=()=>openChat(b.dataset.open));$("main").querySelectorAll("[data-call]").forEach(b=>b.onclick=()=>openCall(b.dataset.call));$("main").querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>editCharacter(b.dataset.edit))}
 function renderWorld(){$("main").innerHTML='<div class="page"><h1>L’univers partagé</h1><p class="lead">Un calendrier fictif commun donne aux personnages un contexte de conversation qui évolue chaque jour.</p><div class="hero"><span style="font-size:13px">✧ '+E(new Date().toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"}))+'</span><h2>Au Pôle Nord</h2><p>'+E(worldEvent())+'</p><button class="primary" id="worldChat">Écrire au Père Noël</button></div><div class="card"><h3>Les autres univers</h3>'+state.contacts.filter(c=>c.id!=="santa"&&c.id!=="elf").map(c=>'<div class="big-avatar-row">'+avatar(c,"small")+'<div><strong>'+E(c.name)+'</strong><div class="caption">'+E(eventFor(c))+'</div></div></div>').join("")+'</div><div class="card"><h3>Nouvelles fictives</h3><p>Une actualité de l’atelier peut être déposée automatiquement une fois par jour lorsque l’application est ouverte. Pas de notifications en arrière-plan.</p><label class="toggle"><input type="checkbox" id="news" '+(state.settings.news?"checked":"")+'> Recevoir les nouvelles quotidiennes (simulation)</label><button class="secondary" id="newsNow">Ajouter une nouvelle aujourd’hui</button></div></div>';$("worldChat").onclick=()=>contact("santa")?openChat("santa"):toast("Le Père Noël n'est plus dans les contacts.");$("news").onchange=e=>{state.settings.news=e.target.checked;save();maybeNews()};$("newsNow").onclick=()=>{if(!maybeNews(true))toast("La nouvelle d’aujourd’hui a déjà été reçue ou le Père Noël a été supprimé.")}}
 function maybeNews(force=false){if(!force&&!state.settings.news)return false;if(state.lastNews===dayKey()||!contact("santa")||pending.santa)return false;state.lastNews=dayKey();chat("santa").push({id:uid(),role:"assistant",text:"Nouvelle de l'atelier : "+worldEvent()+" 🎄",at:now(),kind:"news"});save();refreshChat("santa");toast("Une nouvelle fictive est arrivée du Pôle Nord.");return true}
 function renderCalls(){
- $("main").innerHTML='<div class="page"><h1>Appels vidéo</h1><p class="lead">Choisis le personnage à appeler.</p><div class="call-list">'+state.contacts.map(c=>'<div class="card call-card">'+avatar(c,"big")+'<div class="call-info"><h3>'+E(c.name)+'</h3><p class="caption">'+E(c.id==="santa"?"Standard du Pôle Nord":c.id==="reindeer"?"Reniflements et clochettes":c.place||"Personnage imaginaire")+'</p></div><button class="primary" data-ring="'+E(c.id)+'">▣ Appeler</button></div>').join("")+'</div><p class="notice">Appels fictifs : réponses du mode choisi, messages écrits et voix locale si disponible. La caméra est facultative et aucune vidéo n’est transmise.</p></div>';
- $("main").querySelectorAll("[data-ring]").forEach(b=>b.onclick=()=>openCall(b.dataset.ring))
+ $("main").innerHTML='<div class="page"><h1>Appels vidéo</h1><p class="lead">Choisis le personnage à appeler.</p><div class="call-list">'+state.contacts.map(c=>'<div class="card call-card">'+avatar(c,"big")+'<div class="call-info"><h3>'+E(c.name)+'</h3><p class="caption">'+E(c.id==="santa"?"Standard du Pôle Nord":c.id==="reindeer"?"Reniflements et clochettes":c.place||"Personnage imaginaire")+'</p></div><button class="primary" data-ring="'+E(c.id)+'">▣ Appeler</button></div>').join("")+'</div><div class="actions" style="margin-top:12px"><button type="button" class="secondary" id="classicSanta">Standard classique (scènes préparées)</button></div><p class="notice">Appels fictifs : parle ou écris pendant l’appel. La dictée affiche le texte reconnu ; la réponse est lue si une voix française locale est disponible. La caméra est facultative et aucune vidéo n’est transmise.</p></div>';
+ $("main").querySelectorAll("[data-ring]").forEach(b=>b.onclick=()=>openCall(b.dataset.ring));$("classicSanta").onclick=()=>openCall("santa",true)
 }
 function recordCallTurn(c,text,response,kind="demo"){
  if(!contact(c.id))return;const ms=chat(c.id);ms.push({id:uid(),role:"user",text,at:now(),kind:"appel"},{id:uid(),role:"assistant",text:response,at:now(),kind});save();refreshChat(c.id)
 }
-function openCall(id="santa"){
+function openCall(id="santa",classic=false){
  let c=contact(id);if(!c)return toast("Ce personnage n'est plus dans tes contacts.");
- if(window.speechSynthesis)speechSynthesis.cancel();$("callLayer").hidden=false;
- if(id==="santa"&&state.settings.mode!=="local"){
+ stopVoicePreview();if(window.speechSynthesis)window.speechSynthesis.cancel();$("callLayer").hidden=false;
+ if(id==="santa"&&classic){
   window.GenericCall?.close();$("genericCall").hidden=true;$("callFrame").hidden=false;
   const bytes=Uint8Array.from(atob(CALL_HTML_B64),c=>c.charCodeAt(0));
   $("callFrame").srcdoc=new TextDecoder().decode(bytes).replace("window.__APN_NO_AI__=true;","window.__MERVEILLES_EMBEDDED__=true;window.__APN_NO_AI__=true;");
@@ -771,7 +1064,7 @@ if(typeof window.addEventListener==="function")window.addEventListener("message"
 function settingsStatus(){let el=$("connectionStatus");if(el)el.textContent=!hosted?"Version GitHub Pages : IA sur le processeur du téléphone ou simulation.":ready?"Moteur joignable, modèle "+state.settings.model+" disponible.":"Modèle non confirmé. Ouvre Ollama, télécharge le modèle et lance le test."}
 async function checkConnection(showToast=false){if(!hosted){ready=!!window.MerveillesAI?.snapshot().ready;renderEngine();settingsStatus();return ready}try{const r=await fetch("/api/local/status",{cache:"no-store",headers:{"X-Merveilles":"1"}});const data=await r.json();if(!r.ok)throw Error(data.error||"Moteur non disponible");available=data.models||[];ready=available.includes(state.settings.model);if(showToast)toast(ready?"Modèle local disponible.":"Modèle absent. Installe "+state.settings.model+".")}catch(e){ready=false;if(showToast)toast("Moteur local indisponible : "+e.message)}renderEngine();settingsStatus();return ready}
 function renderSettings(){
- $("main").innerHTML='<div class="page"><h1>Réglages</h1><p class="lead">Merveilles V2.7 · IA locale expérimentale</p><div class="card"><h3>Installation et fonctionnement</h3><p>Application web installable. Simulation hors ligne ; IA locale après préparation du modèle. Aucune clé API.</p><div class="actions"><button class="primary" id="installFromSettings">Installer sur cet appareil</button></div><div class="statusline" id="connectionStatus" role="status"></div><p>Tu peux choisir des réponses préparées ou un véritable modèle neuronal sur ton smartphone.</p></div><div class="card"><h3>Intelligence artificielle sur le téléphone</h3><p>Qwen2.5 0.5B · CPU · environ 429 Mo pour le modèle, plus le moteur. Utilise le Wi-Fi et laisse la page ouverte. Prévois au moins 1 à 2 Go de stockage disponible.</p><div class="actions"><button type="button" class="primary" id="aiDownload">Télécharger et activer l’IA</button><button type="button" class="secondary" id="aiDemo">Mode démonstration</button></div><progress id="aiProgress" max="100" value="0" style="width:100%" hidden></progress><p id="aiStatus" class="statusline" role="status" aria-live="polite"></p><p class="caption">Modèle expérimental, conçu pour une utilisation familiale accompagnée. Les filtres ne garantissent pas des réponses toujours adaptées aux enfants. Le premier téléchargement utilise Internet ; aucun message n’est envoyé au moteur distant. Ne supprime pas les données du site.</p></div><div class="card"><h3>Voix</h3><label class="toggle"><input type="checkbox" id="read" '+(state.settings.autoRead?"checked":"")+'> Lire automatiquement les nouvelles réponses (voix française locale, si disponible)</label></div><div class="card"><h3>Historique et confidentialité</h3><p>Les profils, conversations et photos sont stockés sur cet appareil. Ils ne sont pas chiffrés. Ils ne sont pas publiés sur GitHub.</p><p id="stats"></p><div class="actions"><button class="secondary" id="export">Exporter mes données JSON</button><button class="danger" id="reset">Réinitialiser les données</button></div></div></div>';
+ $("main").innerHTML='<div class="page"><h1>Réglages</h1><p class="lead">Merveilles V2.9 · IA locale expérimentale</p><div class="card"><h3>Installation et fonctionnement</h3><p>Application web installable. Simulation hors ligne ; IA locale après préparation du modèle. Aucune clé API.</p><div class="actions"><button class="primary" id="installFromSettings">Installer sur cet appareil</button></div><div class="statusline" id="connectionStatus" role="status"></div><p>Tu peux choisir des réponses préparées ou un véritable modèle neuronal sur ton smartphone.</p></div><div class="card"><h3>Intelligence artificielle sur le téléphone</h3><p>Qwen2.5 0.5B · CPU · environ 429 Mo pour le modèle, plus le moteur. Utilise le Wi-Fi et laisse la page ouverte. Prévois au moins 1 à 2 Go de stockage disponible.</p><div class="actions"><button type="button" class="primary" id="aiDownload">Télécharger et activer l’IA</button><button type="button" class="secondary" id="aiDemo">Mode démonstration</button></div><progress id="aiProgress" max="100" value="0" style="width:100%" hidden></progress><p id="aiStatus" class="statusline" role="status" aria-live="polite"></p><p class="caption">Modèle expérimental, conçu pour une utilisation familiale accompagnée. Les filtres ne garantissent pas des réponses toujours adaptées aux enfants. Le premier téléchargement utilise Internet ; aucun message n’est envoyé au moteur distant. Ne supprime pas les données du site.</p></div><div class="card"><h3>Voix</h3><p>Chaque personnage a sa propre voix. Pour écouter ou ajuster sa hauteur, son rythme et sa voix française locale, ouvre Personnages → Modifier.</p><label class="toggle"><input type="checkbox" id="read" '+(state.settings.autoRead?"checked":"")+'> Lire automatiquement les nouvelles réponses (voix française locale, si disponible)</label></div><div class="card"><h3>Historique et confidentialité</h3><p>Les profils, conversations et photos sont stockés sur cet appareil. Ils ne sont pas chiffrés. Ils ne sont pas publiés sur GitHub.</p><p id="stats"></p><div class="actions"><button class="secondary" id="export">Exporter mes données JSON</button><button class="danger" id="reset">Réinitialiser les données</button></div></div></div>';
  $("installFromSettings").onclick=()=>window.MerveillesPWA?window.MerveillesPWA.showInstall():toast("Ouvre le site avec Chrome sur HTTPS.");
  $("read").onchange=e=>{state.settings.autoRead=e.target.checked;save()};
  $("aiDownload").onclick=activateMobileAI;$("aiDemo").onclick=()=>{state.settings.mode="demo";save();renderEngine();updateAIStatus()};updateAIStatus();
@@ -797,8 +1090,8 @@ async function activateMobileAI(){
 }
 window.MerveillesAI?.subscribe(updateAIStatus);
 function download(name,data){const url=URL.createObjectURL(new Blob([data],{type:"application/json"})),a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
-function editCharacter(id){rememberDraft();const original=contact(id),c=original||{id:uid(),name:"",emoji:"✨",photo:"",color:"#e5d6ef",place:"",personality:"",world:"",memory:"",greeting:"Coucou ! Heureux de faire ta connaissance.",prompt:"Raconte-moi ta journée.",pitch:1};profilePhoto=c.photo||"";$("modal").hidden=false;$("modalContent").innerHTML='<div class="modal-top"><h2>'+(original?"Profil et mémoire":"Créer un personnage")+'</h2><button class="icon-btn" id="closeModal" aria-label="Fermer">×</button></div><form id="profileForm"><div class="photo-preview"><div id="profileAvatar">'+avatar(c,"big")+'</div><div><label class="caption">Photo personnalisée</label><input id="profileFile" type="file" accept="image/jpeg,image/png,image/webp"><button type="button" class="secondary" id="clearPhoto">Utiliser l’emoji</button></div></div><div class="field"><label>Nom du personnage</label><input id="pName" required maxlength="45" value="'+E(c.name)+'"></div><div class="field"><label>Emoji</label><input id="pEmoji" maxlength="10" value="'+E(c.emoji)+'"></div><div class="field"><label>Lieu / univers</label><input id="pPlace" maxlength="75" value="'+E(c.place)+'" placeholder="Ex. forêt enchantée"></div><div class="field"><label>Personnalité</label><textarea id="pPersonality" maxlength="900" required placeholder="Caractère, style de langage…">'+E(c.personality)+'</textarea></div><div class="field"><label>Histoire et connaissances</label><textarea id="pWorld" maxlength="1200" placeholder="Ce qu’il connaît de son monde…">'+E(c.world)+'</textarea></div><div class="field"><label>Souvenirs permanents</label><textarea id="pMemory" maxlength="1200" placeholder="Notes fictives ou non sensibles à retenir…">'+E(c.memory)+'</textarea><small>Ces notes sont transmises au modèle local avec les messages récents et d’anciens messages pertinents.</small></div><div class="field"><label>Premier message</label><textarea id="pGreeting" maxlength="500">'+E(c.greeting)+'</textarea></div><div class="actions"><button class="primary" type="submit">Enregistrer</button>'+(original?'<button class="secondary" type="button" id="clearHistory">Effacer les messages</button><button class="danger" type="button" id="deleteChar">Supprimer</button>':"")+'</div></form>';$("closeModal").onclick=closeModal;$("profileFile").onchange=async e=>{try{const f=e.target.files[0];if(!f)return;profilePhoto=await imageFile(f,240);$("profileAvatar").innerHTML=avatar({...c,photo:profilePhoto},"big")}catch(e){toast(e.message)}};$("clearPhoto").onclick=()=>{profilePhoto="";$("profileAvatar").innerHTML=avatar({...c,photo:"",emoji:$("pEmoji").value},"big")};$("pEmoji").oninput=()=>{if(!profilePhoto)$("profileAvatar").innerHTML=avatar({...c,photo:"",emoji:$("pEmoji").value},"big")};$("profileForm").onsubmit=e=>{e.preventDefault();const p={...c,name:$("pName").value.trim(),emoji:$("pEmoji").value.trim()||"✨",place:$("pPlace").value.trim(),personality:$("pPersonality").value.trim(),world:$("pWorld").value.trim(),memory:$("pMemory").value.trim(),greeting:$("pGreeting").value.trim(),photo:profilePhoto};if(!p.name||!p.personality)return toast("Renseigne un nom et une personnalité.");if(original)state.contacts[state.contacts.findIndex(x=>x.id===p.id)]=p;else{state.contacts.push(p);state.chats[p.id]=p.greeting?[{id:uid(),role:"assistant",text:p.greeting,at:now(),kind:"intro"}]:[]}save();closeModal();openChat(p.id)};if(original){$("clearHistory").onclick=()=>{if(pending[id])return toast("Attends la réponse en cours.");if(confirm("Effacer l'historique de "+c.name+" ?")){state.chats[id]=[];delete errors[id];save();closeModal();render()}};$("deleteChar").onclick=()=>{if(pending[id])return toast("Attends la réponse en cours.");if(confirm("Supprimer "+c.name+" et son historique ?")){state.contacts=state.contacts.filter(x=>x.id!==id);delete state.chats[id];delete drafts[id];delete attachments[id];delete errors[id];if(selected===id)selected=state.contacts[0]?.id||null;save();closeModal();navigate("characters")}}}}
-function closeModal(){$("modal").hidden=true;$("modalContent").innerHTML=""}
+function editCharacter(id){rememberDraft();const original=contact(id),c=original||{id:uid(),name:"",emoji:"✨",photo:"",color:"#e5d6ef",place:"",personality:"",world:"",memory:"",greeting:"Coucou ! Heureux de faire ta connaissance.",prompt:"Raconte-moi ta journée.",pitch:1};profilePhoto=c.photo||"";$("modal").hidden=false;$("modalContent").innerHTML='<div class="modal-top"><h2>'+(original?"Profil et mémoire":"Créer un personnage")+'</h2><button class="icon-btn" id="closeModal" aria-label="Fermer">×</button></div><form id="profileForm"><div class="photo-preview"><div id="profileAvatar">'+avatar(c,"big")+'</div><div><label class="caption">Photo personnalisée</label><input id="profileFile" type="file" accept="image/jpeg,image/png,image/webp"><button type="button" class="secondary" id="clearPhoto">Utiliser l’emoji</button></div></div><div class="field"><label>Nom du personnage</label><input id="pName" required maxlength="45" value="'+E(c.name)+'"></div><div class="field"><label>Emoji</label><input id="pEmoji" maxlength="10" value="'+E(c.emoji)+'"></div><div class="field"><label>Lieu / univers</label><input id="pPlace" maxlength="75" value="'+E(c.place)+'" placeholder="Ex. forêt enchantée"></div><div class="field"><label>Personnalité</label><textarea id="pPersonality" maxlength="900" required placeholder="Caractère, style de langage…">'+E(c.personality)+'</textarea></div><div class="field"><label>Histoire et connaissances</label><textarea id="pWorld" maxlength="1200" placeholder="Ce qu’il connaît de son monde…">'+E(c.world)+'</textarea></div><div class="field"><label>Souvenirs permanents</label><textarea id="pMemory" maxlength="1200" placeholder="Notes fictives ou non sensibles à retenir…">'+E(c.memory)+'</textarea><small>Ces notes sont transmises au modèle local avec les messages récents et d’anciens messages pertinents.</small></div><div class="field"><label>Premier message</label><textarea id="pGreeting" maxlength="500">'+E(c.greeting)+'</textarea></div>'+voiceEditorHTML(c)+'<div class="actions"><button class="primary" type="submit">Enregistrer</button>'+(original?'<button class="secondary" type="button" id="clearHistory">Effacer les messages</button><button class="danger" type="button" id="deleteChar">Supprimer</button>':"")+'</div></form>';bindVoiceEditor(c);$("closeModal").onclick=closeModal;$("profileFile").onchange=async e=>{try{const f=e.target.files[0];if(!f)return;profilePhoto=await imageFile(f,240);$("profileAvatar").innerHTML=avatar({...c,photo:profilePhoto},"big")}catch(e){toast(e.message)}};$("clearPhoto").onclick=()=>{profilePhoto="";$("profileAvatar").innerHTML=avatar({...c,photo:"",emoji:$("pEmoji").value},"big")};$("pEmoji").oninput=()=>{if(!profilePhoto)$("profileAvatar").innerHTML=avatar({...c,photo:"",emoji:$("pEmoji").value},"big")};$("profileForm").onsubmit=e=>{e.preventDefault();const p={...c,name:$("pName").value.trim(),emoji:$("pEmoji").value.trim()||"✨",place:$("pPlace").value.trim(),personality:$("pPersonality").value.trim(),world:$("pWorld").value.trim(),memory:$("pMemory").value.trim(),greeting:$("pGreeting").value.trim(),photo:profilePhoto,voiceSettings:readVoiceEditor()};if(!p.name||!p.personality)return toast("Renseigne un nom et une personnalité.");if(original)state.contacts[state.contacts.findIndex(x=>x.id===p.id)]=p;else{state.contacts.push(p);state.chats[p.id]=p.greeting?[{id:uid(),role:"assistant",text:p.greeting,at:now(),kind:"intro"}]:[]}save();closeModal();openChat(p.id)};if(original){$("clearHistory").onclick=()=>{if(pending[id])return toast("Attends la réponse en cours.");if(confirm("Effacer l'historique de "+c.name+" ?")){state.chats[id]=[];delete errors[id];save();closeModal();render()}};$("deleteChar").onclick=()=>{if(pending[id])return toast("Attends la réponse en cours.");if(confirm("Supprimer "+c.name+" et son historique ?")){state.contacts=state.contacts.filter(x=>x.id!==id);delete state.chats[id];delete drafts[id];delete attachments[id];delete errors[id];if(selected===id)selected=state.contacts[0]?.id||null;save();closeModal();navigate("characters")}}}}
+function closeModal(){unbindVoiceEditor();$("modal").hidden=true;$("modalContent").innerHTML=""}
 $("modal").onclick=e=>{if(e.target===$("modal"))closeModal()};document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("modal").hidden)closeModal()});$("engine").onclick=()=>navigate("settings");$("newContact").onclick=()=>editCharacter();$("search").oninput=renderContacts;
 save();render();checkConnection();maybeNews();setInterval(()=>{if(!document.hidden)maybeNews()},60000);if(!storageOK)toast("Le stockage local est indisponible.");
 </script></body></html>
