@@ -1,6 +1,12 @@
-# Merveilles V3.2 — GitHub Pages et Android
+# Merveilles V3.3 — GitHub Pages et Android
 
 Messagerie familiale de fiction, installable comme application web (PWA). Ne nécessite ni clé API, ni compte pour fonctionner après publication.
+
+## Nouveauté V3.3 — Retour caméra agrandi
+
+- La caméra personnelle retrouve les proportions de la V3.1 : largeur adaptative de 83 à 155 pixels CSS, environ 26 % de la ligne des commandes, avec un format 3:4.
+- Elle reste à gauche des boutons, sous le portrait et les sous-titres, sans cacher le visage. La largeur est adaptée aux écrans courts et au paysage.
+- Aucun changement des scénarios, des voix, du moteur neuronal ou de ses données. Les fichiers du même dépôt peuvent être remplacés sans effacer les données du site.
 
 ## Nouveauté V3.2 — Visages dégagés pendant les appels
 
@@ -100,7 +106,7 @@ Sources :
 ## 1. Publier sur GitHub Pages
 
 1. Crée un dépôt GitHub nommé par exemple `merveilles`. Avec la formule gratuite, utilise un dépôt public destiné exclusivement aux fichiers de l'application. Ne mets aucun historique, sauvegarde JSON, photo personnelle ou renseignement familial dans le dépôt.
-2. Décompresse **Merveilles-V3.2-GitHub.zip**.
+2. Décompresse **Merveilles-V3.3-GitHub.zip**.
 3. Dans le dépôt, utilise **Add file → Upload files**. Envoie **le contenu décompressé** à la racine du dépôt, en conservant le dossier `icons/` et le fichier caché `.nojekyll`. Ne téléverse pas le ZIP à la place du contenu. Valide les fichiers sur la branche `main`.
 4. Dans **Settings → Pages**, sous **Build and deployment**, sélectionne **Deploy from a branch**, puis `main` et `/(root)`, et enregistre.
 5. Attends que GitHub affiche l'URL de ton site. Exemple (adresse fictive à adapter) : `https://TON-PSEUDO.github.io/merveilles/`.
