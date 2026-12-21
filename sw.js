@@ -1,9 +1,10 @@
 /* Service worker : ressources statiques seulement, aucun historique en cache. */
 "use strict";
-const VERSION="2.6-05fe4652031d";
+const VERSION="2.7-2831461b2a80";
 const SCOPE=new URL(self.registration.scope);
 const PREFIX="merveilles-pwa:"+SCOPE.pathname+":";
 const CACHE=PREFIX+VERSION;
+const ENGINE_CACHE="merveilles-wllama-2.3.7:"+SCOPE.pathname;
 const FILES=["index.html","manifest.webmanifest","pwa.js","icons/icon-192-v25.png","icons/icon-512-v25.png","icons/icon-maskable-512-v25.png"];
 const URLS=FILES.map(file=>new URL(file,SCOPE).href);
 const INDEX=URLS[0];
@@ -23,7 +24,12 @@ self.addEventListener("activate",event=>{
 self.addEventListener("message",event=>{if(event.data?.type==="SKIP_WAITING")event.waitUntil(self.skipWaiting())});
 self.addEventListener("fetch",event=>{
  const req=event.request;if(req.method!=="GET")return;
- const url=new URL(req.url);if(url.origin!==SCOPE.origin||!url.pathname.startsWith(SCOPE.pathname))return;
+ const url=new URL(req.url);
+ // Les fichiers du moteur, version épinglée, peuvent être réutilisés hors connexion.
+ if(url.origin==="https://cdn.jsdelivr.net"&&decodeURIComponent(url.pathname).startsWith("/npm/@wllama/wllama@2.3.7/esm/")){
+   event.respondWith((async()=>{const cache=await caches.open(ENGINE_CACHE),saved=await cache.match(req);if(saved)return saved;const res=await fetch(req);if(res.ok)try{await cache.put(req,res.clone())}catch(e){}return res})());return;
+ }
+ if(url.origin!==SCOPE.origin||!url.pathname.startsWith(SCOPE.pathname))return;
  // Ignorer API, vidéos de caméra, requêtes de l'utilisateur et autres dépôts.
  const key=new URL(url.pathname,url.origin).href;
  const nav=req.mode==="navigate";

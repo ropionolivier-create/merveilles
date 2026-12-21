@@ -1,15 +1,30 @@
-# Merveilles V2.6 — GitHub Pages et Android
+# Merveilles V2.7 — GitHub Pages et Android
 
 Messagerie familiale de fiction, installable comme application web (PWA). Ne nécessite ni clé API, ni compte pour fonctionner après publication.
 
-## Nouveauté V2.6
+## Nouveauté V2.7 — IA CPU expérimentale sur smartphone
 
-Nouveau portrait original de Cupidon façon petit ange, avec une animation du visage recalibrée et une voix de synthèse légèrement plus aiguë par défaut. L’image intégrée est actualisée sans recréer le contact ni son historique ; les photos personnalisées restent intactes. L’icône et les autres personnages sont inchangés.
+La simulation V2.6 est conservée. Le moteur Wllama 2.3.7 exécute un modèle neuronal Qwen2.5 0.5B Instruct GGUF, quantifié Q4_0, via WebAssembly sur le processeur (un thread, contexte 1024). Aucun WebGPU, Ollama ou PC n'est nécessaire pour l'inférence. Les poids (429 Mo) et le moteur ne sont pas inclus dans le ZIP : ils sont téléchargés au premier usage depuis Hugging Face et jsDelivr. Prévois du Wi-Fi, au moins 1 à 2 Go de stockage libre et garde l'application visible pendant le test. La mémoire vive et la vitesse dépendent du téléphone.
+
+### Activer l'IA
+
+1. Décompresse le ZIP et remplace les fichiers à la racine du **même dépôt** GitHub Pages, sans changer l'URL.
+2. Attends la publication ; ouvre Chrome ou Merveilles et accepte la mise à jour si elle est proposée.
+3. Va dans **Réglages → Intelligence artificielle sur le téléphone → Télécharger et activer l'IA**.
+4. Le programme charge le modèle et lance une courte génération test. Si elle aboutit, il active automatiquement le mode IA local. Une erreur laisse la simulation sélectionnée lors de la première tentative ; si le mode IA était déjà actif, un échec est indiqué sans remplacer la réponse par une simulation.
+5. Écris un message ou appelle un personnage. Le renne continue à produire des bruits. Les échanges écrits en appel passent par le modèle, et la voix par la synthèse locale du téléphone. En mode IA, le standard du Père Noël choisit aléatoirement le décrocheur ou l'absence de réponse ; en démonstration le standard historique complet reste accessible.
+6. Tu peux reprendre la simulation à tout moment depuis les réglages. Les données de conversation sont conservées. Pour le fonctionnement hors connexion, laisse le premier chargement se terminer, puis teste en mode avion : le moteur et le modèle sont prévus pour être mis en cache mais Android ou Chrome peuvent les évincer. Si le téléchargement échoue, vérifie la connexion et l'espace libre, et réessaie.
+
+**Important :** cette version est expérimentale. Le modèle très compact peut se tromper ou produire des réponses incohérentes et les filtres locaux ne suffisent pas à garantir une utilisation sans supervision. Utilisation familiale accompagnée. Les messages ne sont pas envoyés à une API de génération ; les téléchargements du moteur et du modèle nécessitent cependant la connexion aux fournisseurs de fichiers.
+
+Sources :
+- https://www.npmjs.com/package/@wllama/wllama/v/2.3.7
+- https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF (fichier qwen2.5-0.5b-instruct-q4_0.gguf, licence Apache 2.0 selon la fiche).
 
 ## 1. Publier sur GitHub Pages
 
 1. Crée un dépôt GitHub nommé par exemple `merveilles`. Avec la formule gratuite, utilise un dépôt public destiné exclusivement aux fichiers de l'application. Ne mets aucun historique, sauvegarde JSON, photo personnelle ou renseignement familial dans le dépôt.
-2. Décompresse **Merveilles-V2.6-GitHub.zip**.
+2. Décompresse **Merveilles-V2.7-GitHub.zip**.
 3. Dans le dépôt, utilise **Add file → Upload files**. Envoie **le contenu décompressé** à la racine du dépôt, en conservant le dossier `icons/` et le fichier caché `.nojekyll`. Ne téléverse pas le ZIP à la place du contenu. Valide les fichiers sur la branche `main`.
 4. Dans **Settings → Pages**, sous **Build and deployment**, sélectionne **Deploy from a branch**, puis `main` et `/(root)`, et enregistre.
 5. Attends que GitHub affiche l'URL de ton site. Exemple (adresse fictive à adapter) : `https://TON-PSEUDO.github.io/merveilles/`.
@@ -39,7 +54,7 @@ Dix contacts prédéfinis : Père Noël, Fripouille le lutin, Mère Noël, Les r
 - **Personnage personnalisé** : animation légère de la photo ou de l'emoji. La déformation fine des lèvres et paupières est réservée aux portraits prédéfinis pour lesquels des repères sont fournis. Le Père Noël standard conserve ses portraits originaux.
 - **Caméra** : facultative, auto-portrait local uniquement, arrêt des pistes au raccrochage. Aucun enregistrement ou appel vers une personne réelle.
 
-Il s'agit de dialogues simulés et d'avatars photographiques, pas d'une vidéoconférence réelle ni d'un moteur de compréhension vocale. Le mode GitHub Pages est entièrement statique : il n'héberge pas Python, Ollama ou un modèle neuronal. La version serveur PC antérieure reste distincte.
+Il s'agit d'avatars photographiques animés, de dialogues préparés ou générés sur le téléphone, pas d'une vidéoconférence réelle ni d'un moteur de compréhension vocale. Le mode GitHub Pages est statique : l'inférence s'effectue dans Chrome lorsque le moteur expérimental est activé. La version serveur PC antérieure reste distincte.
 
 ## 4. Données et évolutions
 
@@ -64,10 +79,12 @@ icons/
 README.md
 ```
 
-Le module vidéo Hérité V2.3 et tous les portraits sont inclus dans index.html. Aucun CDN ni dépendance tierce n'est nécessaire pour l'utilisation. Les nouvelles icônes de messagerie magique et les scripts d’installation sont inclus. Les noms des icônes ont été versionnés pour faciliter leur actualisation.
+Le module vidéo Hérité V2.3 et tous les portraits sont inclus dans index.html. Aucun CDN n'est nécessaire pour la simulation. Le mode IA télécharge la dépendance Wllama épinglée et le modèle GGUF au premier usage. Les nouvelles icônes de messagerie magique et les scripts d’installation sont inclus. Les noms des icônes ont été versionnés pour faciliter leur actualisation.
 
 Pour une installation déjà existante, conserve la même URL, recharge la nouvelle version et relance Merveilles. Android peut continuer à afficher l’ancienne icône un certain temps. Avant toute réinstallation, sauvegarde tes données et ne les efface pas : la désinstallation ou un effacement peut compromettre la conservation de tes conversations.
 
 ## 6. Vérifications
 
-Manifest et tailles d'icônes, liens relatifs en sous-répertoire, scripts JavaScript, compilation du shader WebGL via EGL, tests du cache et du lancement hors connexion avec CacheStorage simulé, test du serveur HTTP statique, migration des contacts, dix cas d’appels (neuf contacts prédéfinis hors standard Père Noël et un personnage personnalisé) et gestion simulée des autorisations caméra vérifiés. Douze images du moteur de déformation des quatre nouveaux personnages ont été rendues pour le contrôle visuel. Les scénarios du Père Noël sont identiques à la V2.3. Le navigateur Chromium n'est pas disponible dans l'environnement de développement ; l'installation effective et les permissions réelles restent à tester sur Chrome Android après publication.
+Les tests Node ont vérifié le manifeste, les migrations de conversations, les appels directs, le service worker simulé, l'activation après une génération test (moteur mocké), la configuration CPU, le contexte de conversation et l'échec explicite sans réponse simulée substituée. Le shader graphique a été compilé et lié via EGL.
+
+Le test d'intégration Chromium avec moteur simulé est fourni dans les sources, mais Chromium ne dispose pas ici de son exécutable. Le téléchargement réel du moteur et des poids, la génération réelle Qwen et la vitesse sur ton Galaxy A23 n'ont donc pas été vérifiés dans cet environnement. C'est l'objet du bouton d'activation et du test à effectuer sur le smartphone. Aucun succès de génération réelle n'est revendiqué.
