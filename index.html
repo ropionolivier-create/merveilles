@@ -32,6 +32,11 @@
 .gc-event[hidden]{display:none!important}.gc-event{position:absolute;z-index:3;top:31%;right:12px;width:min(78%,255px);display:flex;align-items:center;gap:11px;padding:12px 14px;border:1px solid #ffffff50;border-radius:18px;background:#262035e8;color:#fff;box-shadow:0 12px 30px #0004;backdrop-filter:blur(8px);animation:gc-event-enter .4s ease-out}.gc-event-icon{font-size:clamp(30px,8vw,42px);line-height:1.2;flex-shrink:0}.gc-event strong{display:block;font-size:13px;line-height:1.35}.gc-event small{display:block;font-size:10px;color:#d9cdeb;margin-top:3px}.gc-event[data-kind="call"] .gc-event-icon{animation:gc-event-ring .5s ease-in-out 4}.gc-event[data-kind="parcel"] .gc-event-icon{animation:gc-event-deliver .65s ease-out}.gc-event[data-kind="door"] .gc-event-icon{animation:gc-event-ring .6s ease-in-out 2}
 @keyframes gc-event-enter{from{opacity:0;transform:translateX(35px)}to{opacity:1;transform:translateX(0)}}@keyframes gc-event-ring{0%,100%{transform:rotate(0)}25%{transform:rotate(-12deg)}75%{transform:rotate(12deg)}}@keyframes gc-event-deliver{from{transform:translateY(-28px) rotate(10deg);opacity:.2}to{transform:translateY(0) rotate(0);opacity:1}}@media(prefers-reduced-motion:reduce){.gc-event,.gc-event-icon{animation:none!important}}
 
+.gc-interference[hidden],.gc-event-ack[hidden]{display:none!important}.gc-interference{position:absolute;inset:0;pointer-events:none;z-index:2;overflow:hidden;background:repeating-linear-gradient(0deg,#aca7bd22 0 2px,#110b2822 2px 6px);backdrop-filter:blur(11px) saturate(.35);opacity:.92}
+.gc-interference>div{position:absolute;inset:-25% 0;background:repeating-linear-gradient(0deg,transparent 0 12px,#e6dcef30 12px 19px,#29204435 19px 32px,transparent 32px 55px);animation:gc-static-roll 2.8s linear infinite;opacity:.8}.gc-stage[data-phase="glitch"] .gc-portrait{filter:blur(7px) saturate(.55);transform:scale(1.02) translateX(3px)}.gc-stage[data-phase="glitch"] .gc-event{background:#29243af2}
+.gc-event-ack{display:block;border:1px solid #fff6;border-radius:20px;padding:7px 10px;margin-top:8px;font:inherit;font-size:12px;color:#fff;background:#6856a5}.gc-event-ack:disabled{opacity:.8;background:#3e735b}.gc-event{z-index:4}.gc-subtitle{z-index:3}
+@keyframes gc-static-roll{from{transform:translateY(-13%)}to{transform:translateY(13%)}}@media(prefers-reduced-motion:reduce){.gc-interference>div{animation:none}.gc-stage[data-phase="glitch"] .gc-portrait{transform:none}}
+
 .brand-icon{overflow:hidden;padding:0!important}.brand-icon img{width:100%;height:100%;display:block;object-fit:cover}.pwa-top-actions{display:flex;align-items:center;gap:6px;min-width:0}.pwa-install{border:1px solid #ffffff4d;background:#ffffff16;color:white;border-radius:20px;padding:7px 10px;font:inherit;font-weight:700;font-size:12px;white-space:nowrap;cursor:pointer}.pwa-install[hidden]{display:none}
 #pwaDialog{position:fixed;max-width:min(430px,92vw);border:0;border-radius:22px;padding:24px;color:#292746;background:#fffdf9;box-shadow:0 20px 70px #0005}#pwaDialog::backdrop{background:#24203990}#pwaDialog h2{margin:0 0 12px}#pwaDialog p{margin:7px 0 14px}#pwaDialog .actions{display:flex;flex-wrap:wrap;gap:8px}#pwaUpdate{position:fixed;bottom:max(80px,env(safe-area-inset-bottom));right:12px;z-index:60;padding:12px;border-radius:14px;background:#fffdf9;color:#292746;box-shadow:0 6px 25px #0003;display:flex;gap:10px;align-items:center}#pwaUpdate[hidden]{display:none}body:has(.call-layer:not([hidden])) #pwaUpdate{display:none}
 #callFrame[hidden]{display:none!important}.video-btn{font-size:0}.video-btn svg{width:24px;height:24px;display:block}.call-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:12px}.call-card{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.call-card .call-info{flex:1;min-width:110px}.call-card h3{margin:0}.call-card .primary{width:100%;margin-top:5px}
@@ -645,34 +650,48 @@ function cancelMic(x,restore=true){
 function cancelLater(x,key){
  const id=x[key];if(id!==null&&id!==undefined){clearTimeout(id);x.timers.delete(id)}x[key]=null;
 }
+function stopSceneAudio(x){if(x.sceneAudio){x.sceneAudio.stop();x.sceneAudio=null}}
 function clearScene(x){
- cancelLater(x,"sceneTimer");
+ cancelLater(x,"sceneTimer");stopSceneAudio(x);
  if(x.sceneActive){x.sceneActive=false;stopSpeech(x);$("gcSubtitle").textContent="";if(x.avatar){x.avatar.turn(0);x.avatar.lift(0)}}
  const card=$("gcEvent");if(card)card.hidden=true;
+ const fx=$("gcInterference");if(fx)fx.hidden=true;
+ const stage=$("gcStage");if(stage)stage.dataset.phase="";
+ const ack=$("gcEventAck");if(ack)ack.hidden=true;
 }
 function stopWait(x){
  cancelLater(x,"eventTimer");cancelLater(x,"eventRepeat");clearScene(x);
- x.waitingAI=false;
+ x.waitingAI=false;x.resumeScene=false;
 }
 function startWait(x){
- if(!valid(x)||!x.replyPending||x.waitingAI||!root.MerveillesHybrid)return;
- x.waitingAI=true;x.sceneCount=0;
- const schedule=(delay,key)=>{x[key]=later(x,()=>{
-  x[key]=null;if(!x.waitingAI||!x.replyPending||document.hidden)return;
-  const ev=root.MerveillesHybrid.event(x.contact,x.lastScene);x.lastScene=ev.type;x.sceneCount++;
-  const card=$("gcEvent");card.dataset.kind=ev.type;card.hidden=false;
-  $("gcEventIcon").textContent=ev.icon;$("gcEventLabel").textContent=ev.label;
-  x.sceneActive=true;
-  // De courts effets originaux accompagnent l'action, sans perturber le micro (désactivé pendant la réponse).
-  if(ev.type==="call"){tone(x,620,.13,0,"sine",.07);tone(x,880,.13,.18,"sine",.07)}
-  else if(ev.type==="door"){tone(x,95,.12,0,"triangle",.09,65);tone(x,95,.11,.21,"triangle",.07,65)}
-  else{tone(x,250,.12,0,"triangle",.08,125)}
-  speak(x,ev.line);$("gcStatus").textContent="Réponse en préparation…";
-  if(x.avatar){x.avatar.turn(ev.type==="call"?-.65:.6);x.avatar.lift(ev.type==="door"?4:2)}
-  x.sceneTimer=later(x,()=>{x.sceneTimer=null;if(!x.waitingAI||!x.replyPending)return;clearScene(x);$("gcSubtitle").textContent="";$("gcStatus").textContent="Réfléchit…"},4400);
-  if(x.sceneCount<2)schedule(14500,"eventRepeat");
- },delay)};
- schedule(3200,"eventTimer");
+ if(!valid(x)||!x.replyPending||x.waitingAI||!root.MerveillesScenes)return;
+ x.waitingAI=true;x.resumeScene=false;
+ const active=()=>valid(x)&&x.waitingAI&&x.replyPending&&!document.hidden;
+ const S=root.MerveillesScenes;
+ const schedule=(delay,fn,key="sceneTimer")=>{x[key]=later(x,()=>{x[key]=null;if(active())fn()},delay)};
+ function scene(){
+  if(!active())return;
+  const ev=S.next(x.contact,x.sceneHistory||[]);x.sceneHistory=x.sceneHistory||[];
+  if(x.sceneHistory.length>=6)x.sceneHistory=x.sceneHistory.slice(-1);
+  x.sceneHistory.push(ev.type);x.sceneActive=true;
+  const card=$("gcEvent");card.dataset.kind=ev.type;card.hidden=false;$("gcEventIcon").textContent=ev.icon;
+  function step(i){
+   if(!active())return;
+   if(i>=ev.steps.length){clearScene(x);$("gcStatus").textContent="Réfléchit…";schedule(850,scene,"eventTimer");return}
+   const part=ev.steps[i],stage=$("gcStage"),fx=$("gcInterference"),ack=$("gcEventAck");
+   stopSceneAudio(x);stopSpeech(x);
+   stage.dataset.phase=part.phase||"";fx.hidden=part.phase!=="glitch";
+   card.hidden=false;$("gcEventLabel").textContent=part.label;ack.hidden=!part.ack;
+   if(part.ack){ack.disabled=false;ack.textContent="Oui, je t’entends";ack.onclick=()=>{if(!active()||!x.sceneActive||ack.hidden)return;ack.disabled=true;ack.textContent="Connexion rétablie ✓";$("gcEventLabel").textContent="Connexion rétablie"}}
+   if(part.line)speak(x,part.line);else $("gcSubtitle").textContent=part.phase==="glitch"?"(Bruits de bricolage…)":"";
+   $("gcStatus").textContent=part.phase==="glitch"?"Image brouillée · scène fictive":"Réponse en préparation…";
+   if(x.avatar){x.avatar.turn(part.pose||0);x.avatar.lift(part.pose?2:0)}
+   if(part.fx&&x.audio)x.sceneAudio=S.sound(x.audio,part.fx);
+   const p=root.MerveillesVoices.profile(x.contact);schedule(S.duration(part,p.rate),()=>step(i+1));
+  }
+  step(0);
+ }
+ schedule(1100,scene,"eventTimer");
 }
 async function submitTurn(x,text){
  if(!valid(x)||!x.connected||x.replyPending)return;
@@ -745,9 +764,9 @@ async function toggleCamera(x){
 }
 function start(contact,options){
  close();
- const x={contact,landmarks:options.landmarks||null,reply:options.reply,record:options.record,onClose:options.onClose,timers:new Set(),closed:false,stream:null,camPending:false,avatar:null,audio:null,speechRaf:0,speaking:false,connected:false,localStatus:"unknown",mic:null,micChecking:false,netAllowed:false,id:++serial,waitingAI:false,sceneActive:false,lastScene:null};current=x;
+ const x={contact,landmarks:options.landmarks||null,reply:options.reply,record:options.record,onClose:options.onClose,timers:new Set(),closed:false,stream:null,camPending:false,avatar:null,audio:null,speechRaf:0,speaking:false,connected:false,localStatus:"unknown",mic:null,micChecking:false,netAllowed:false,id:++serial,waitingAI:false,sceneActive:false,sceneHistory:[],resumeScene:false};current=x;
  const host=$("genericCall");host.hidden=false;
- host.innerHTML='<div class="gc-stage"><div id="gcPortrait" class="gc-portrait"></div><video id="gcSelf" class="gc-self" autoplay muted playsinline hidden></video><div class="gc-top"><strong id="gcName"></strong><span id="gcStatus">Appel en cours…</span></div><div id="gcEvent" class="gc-event" hidden><div id="gcEventIcon" class="gc-event-icon"></div><div><strong id="gcEventLabel"></strong><small>Scène fictive</small></div></div><div class="gc-subtitle" id="gcSubtitle" aria-live="polite"></div></div><div class="gc-controls"><div class="gc-actions"><button type="button" id="gcCamera" aria-pressed="false">Activer caméra</button><button type="button" id="gcHang">Raccrocher</button></div><div id="gcMicBar" class="gc-micbar" hidden><div class="gc-mic-actions"><button type="button" id="gcMicLocal" aria-pressed="false">🎙 Parler hors ligne</button><button type="button" id="gcMicNet" aria-pressed="false">Micro (Internet)</button></div><div id="gcMicStatus" role="status" aria-live="polite"></div><div id="gcTranscript" class="gc-transcript" hidden><strong id="gcTranscriptLabel">Transcription en direct</strong><div id="gcTranscriptText"></div></div></div><form id="gcForm" hidden><label for="gcInput">Écrire dans l’appel</label><div><input id="gcInput" maxlength="500" placeholder="Ton message…" autocomplete="off"><button id="gcSend" type="submit">Envoyer</button></div></form><small id="gcVoice">Appel fictif · caméra facultative · micro coupé hors écoute.</small></div>';
+ host.innerHTML='<div class="gc-stage" id="gcStage" data-phase=""><div id="gcPortrait" class="gc-portrait"></div><video id="gcSelf" class="gc-self" autoplay muted playsinline hidden></video><div class="gc-top"><strong id="gcName"></strong><span id="gcStatus">Appel en cours…</span></div><div id="gcInterference" class="gc-interference" hidden aria-label="Image brouillée dans une scène fictive"><div></div></div><div id="gcEvent" class="gc-event" hidden><div id="gcEventIcon" class="gc-event-icon"></div><div><strong id="gcEventLabel"></strong><small>Scène fictive</small><button type="button" class="gc-event-ack" id="gcEventAck" hidden>Oui, je t’entends</button></div></div><div class="gc-subtitle" id="gcSubtitle" aria-live="polite"></div></div><div class="gc-controls"><div class="gc-actions"><button type="button" id="gcCamera" aria-pressed="false">Activer caméra</button><button type="button" id="gcHang">Raccrocher</button></div><div id="gcMicBar" class="gc-micbar" hidden><div class="gc-mic-actions"><button type="button" id="gcMicLocal" aria-pressed="false">🎙 Parler hors ligne</button><button type="button" id="gcMicNet" aria-pressed="false">Micro (Internet)</button></div><div id="gcMicStatus" role="status" aria-live="polite"></div><div id="gcTranscript" class="gc-transcript" hidden><strong id="gcTranscriptLabel">Transcription en direct</strong><div id="gcTranscriptText"></div></div></div><form id="gcForm" hidden><label for="gcInput">Écrire dans l’appel</label><div><input id="gcInput" maxlength="500" placeholder="Ton message…" autocomplete="off"><button id="gcSend" type="submit">Envoyer</button></div></form><small id="gcVoice">Appel fictif · caméra facultative · micro coupé hors écoute.</small></div>';
  $("gcName").textContent=contact.name;attachPortrait(x);initAudio(x);ring(x);later(x,()=>ring(x),1350);
  $("gcCamera").onclick=()=>toggleCamera(x);$("gcHang").onclick=()=>{close();options.onClose()};
  $("gcMicLocal").onclick=()=>toggleMic(x,"local");$("gcMicNet").onclick=()=>toggleMic(x,"net");
@@ -762,7 +781,7 @@ function start(contact,options){
   speak(x,(options.transfer&&contact.id!=="reindeer"?"Le Père Noël est occupé, je prends son appel. ":"")+(greetings[contact.id]||contact.greeting||"Bonjour ! Heureux de discuter dans notre univers imaginaire."));
  },2100+Math.random()*800);
 }
-document.addEventListener("visibilitychange",()=>{if(document.hidden&&current){cancelMic(current,true);stopWait(current);stopCamera(current);stopSpeech(current);$("gcStatus").textContent=current.replyPending?"Réfléchit…":current.connected?"En ligne":"Appel en cours…"}});
+document.addEventListener("visibilitychange",()=>{if(!current)return;const x=current;if(document.hidden){const resume=x.waitingAI;cancelMic(x,true);stopWait(x);x.resumeScene=resume;stopCamera(x);stopSpeech(x);$("gcStatus").textContent=x.replyPending?"Réfléchit…":x.connected?"En ligne":"Appel en cours…"}else if(x.resumeScene&&x.replyPending)startWait(x)});
 root.addEventListener("pagehide",close);
 root.GenericCall={start,close,get active(){return !!current},get contactId(){return current?.contact.id||null}};
 })(window);
@@ -788,6 +807,7 @@ function guard(text){
  return "";
 }
 const forbidden=s=>/\b(secret|adresse|telephone|numero|ecole|rencontrer|rendez.vous|chez moi|chez toi|photo|nu[es]?|sexe|porn|arme|bombe|tuer|suicide|drogue|alcool|medicament|menace|punition|garde ca|ne dis pas|n'en parle|je te vois|je t'observe|je t'aime|amoureux|embrasse|viens me voir|donne.moi ton|envoie.moi|tu n'auras pas de cadeau)\b/.test(normalize(s));
+function safeAnswer(answer){return typeof answer==="string"&&!!answer.trim()&&!forbidden(answer)&&!/<[^>]*>|https?:|@\w+|\d{7,}/i.test(answer)}
 async function importEngine(){return import(CDN+"index.js")}
 async function prepare(){
  if(ready&&engine)return true;
@@ -825,13 +845,182 @@ function generate(c,text,history,event){
    const result=await engine.createCompletion(makePrompt(c,text,history,event),{nPredict:/histoire|conte|invente|raconte/i.test(text)?80:52,sampling:{temp:.7,top_k:30,top_p:.9}});
    const answer=clean(String(result||"").split(/<\|im_end\|>|<\|im_start\|>/)[0],600);
    if(!answer)throw Error("Le modèle n’a pas répondu.");
-   if(forbidden(answer)||/<[^>]*>|https?:|@\w+|\d{7,}/i.test(answer))return {text:"Je préfère inventer une petite histoire joyeuse dans mon univers imaginaire. ✨",kind:"safety"};
+   if(!safeAnswer(answer))return {text:"Je préfère inventer une petite histoire joyeuse dans mon univers imaginaire. ✨",kind:"safety"};
    return {text:answer,kind:"ai"};
   }finally{busy=false;update(ready?"ready":"idle",ready?"IA locale prête.":"IA à préparer.",progress)}
  });
  queue=job.catch(()=>{});return job;
 }
-root.MerveillesAI={prepare,generate,snapshot,subscribe,guard,MODEL};
+root.MerveillesAI={prepare,generate,snapshot,subscribe,guard,safeAnswer,MODEL};
+})(window);
+
+</script><script>
+/* Bibliothèque supplémentaire : questions fréquentes des enfants, avec sujets
+   explicitement reconnus. Aucun mot-clé isolé ne détourne une demande complexe. */
+(function(root){
+"use strict";
+const norm=s=>String(s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/œ/g,"oe").replace(/[^a-z0-9]+/g," ").trim().replace(/\s+/g," ");
+const common={
+ ready:[/^(?:allo|allo allo|tu m entends|tu m entends bien|tu m entend|oui je t entends|oui je t entends bien|je t entends|je t entends bien|est ce que tu m entends|est ce que tu es la|tu es la|tu es toujours la|tu me comprends|tu m ecoutes|ca marche|ca fonctionne|tu entends ma voix)$/,"Oui, je suis là ! J'ai bien reçu ton message."],
+ positive:[/^(?:je vais bien|je vais tres bien|ca va bien|je suis content|je suis contente|je suis heureux|je suis heureuse|je suis en pleine forme)$/,"Oh, quelle belle nouvelle ! Tu me fais sourire."],
+ bored:[/^(?:je m ennuie|je sais pas quoi faire|je ne sais pas quoi faire|on fait quoi|qu est ce qu on fait)$/,"Et si on inventait une petite devinette ou une histoire ?"],
+ joke:[/^(?:raconte(?: moi)? une (?:petite |autre )?blague|encore une blague|dis moi une blague|fais moi rire|tu connais une blague|une blague|peux tu (?:me )?(?:raconter|dire) une blague)$/,"Pourquoi le nuage s'est-il mis à rire ? Parce qu'on lui a chatouillé les gouttes !"],
+ riddle:[/^(?:raconte(?: moi)? une devinette|donne moi une devinette|pose moi une devinette|fais moi une devinette|une devinette|on joue aux devinettes)$/,"J'ai quatre pieds, mais je ne marche jamais. Qui suis-je ? Une chaise !"],
+ play:[/^(?:tu veux jouer|on joue|veux tu jouer|est ce qu on peut jouer|on joue ensemble|on peut jouer|jouons)$/,"Oui ! Imaginons trois objets magiques. Je commence : une étoile qui chante !"],
+ song:[/^(?:chante(?: moi)? (?:une chanson|une petite chanson|quelque chose)|peux tu (?:me )?chanter une chanson|une chanson|chante)$/,"Voici une petite rime inventée : Dansons sous le ciel étoilé, un deux trois, la joie va briller !"],
+ color:[/^(?:quelle est ta couleur preferee|tu aimes quelle couleur|quelle couleur aimes tu|c est quoi ta couleur preferee|ta couleur preferee)$/,"J'aime beaucoup les couleurs de l'arc-en-ciel."],
+ food:[/^(?:quel est ton plat prefere|qu est ce que tu aimes manger|tu aimes manger quoi|quel est ton aliment prefere|ton plat prefere|tu manges quoi|que manges tu)$/,"J'aime les délicieux goûters de nos histoires."],
+ pet:[/^(?:quel est ton animal prefere|tu as un animal|as tu un animal de compagnie|tu as un chat|as tu un chat|as tu un chien|tu as un chien|quel animal aimes tu)$/,"J'aime beaucoup les animaux des histoires, ils ont tous leur caractère !"],
+ friends:[/^(?:as tu des amis|tu as des amis|qui sont tes amis|qui est ton meilleur ami|qui est ta meilleure amie|avec qui travailles tu)$/,"Mes amis imaginaires aiment inventer de belles aventures ensemble."],
+ hobby:[/^(?:qu est ce que tu aimes faire|qu aimes tu faire|tu aimes quoi|quel est ton jeu prefere|ton passe temps prefere|que fais tu pour t amuser|tu fais quoi pour t amuser)$/,"J'aime inventer de petites histoires et des jeux de devinettes."],
+ sleep:[/^(?:tu dors|est ce que tu dors|tu dors quand|quand dors tu|tu dors ou|ou dors tu|tu es fatigue|tu es fatiguee)$/,"Même dans les contes, une bonne pause pour se reposer fait du bien."],
+ weather:[/^(?:quel temps fait il chez toi|il fait quel temps|est ce qu il fait froid|il fait froid|il neige|est ce qu il neige)$/,"Dans notre histoire, on peut imaginer un beau ciel plein de lumière."],
+ laugh:[/^(?:est ce que tu sais rire|tu sais rire|ris|fais un rire|fais moi ton rire|comment tu ris)$/,"Ha ha ha ! Oh, ça fait du bien de rire !"],
+ holiday:[/^(?:quelle est ta fete preferee|tu preferes quelle fete|quelle est ta saison preferee)$/,"Chaque fête a son petit côté magique dans nos contes."],
+ wave:[/^(?:fais moi coucou|fais coucou|dis bonjour|dis moi bonjour|fais un signe)$/,"Coucou ! Un grand salut depuis mon univers imaginaire !"],
+ drawing:[/^(?:tu sais dessiner|que puis je dessiner|donne moi une idee de dessin|je veux dessiner|on dessine quoi)$/,"On pourrait dessiner une étoile souriante avec six couleurs différentes !"],
+ affection:[/^(?:je t aime|je t aime bien|je t adore|tu es gentil|tu es gentille|tu es super|tu es drole)$/,"Merci pour tes mots gentils ! C’est un plaisir de partager de jolies histoires."],
+ goodnight:[/^(?:je vais dormir|je vais me coucher|c est l heure de dormir|bonne nuit a toi)$/,"Bonne nuit ! Je te souhaite de beaux rêves et une bonne nuit de repos."]
+};
+const voice={
+ santa:{color:["Le rouge, bien sûr, et le blanc de la neige !","Le rouge de mon manteau et le doré des étoiles."],food:["Un biscuit à la cannelle et un chocolat chaud, miam !","Les petits sablés de la Mère Noël."],pet:["Dans notre atelier, le chat de Noël est un vrai coquin !","J'adore les rennes, surtout quand ils font tinter leurs grelots."],friends:["Fripouille, la Mère Noël et les rennes ! On forme une équipe de conte."],hobby:["J'aime fabriquer des petits trains en bois et décorer les sapins."],sleep:["Même le Père Noël se repose après une longue journée à l'atelier !"],weather:["Au Pôle Nord de notre conte, la neige recouvre les toits. Brrr !"],laugh:["Ho ho ho ! Ha ha ! Les lutins rient avec moi !"],holiday:["Noël, bien sûr ! Les lumières et les histoires me rendent joyeux."],drawing:["Dessine un traîneau avec des étoiles et un renne au nez rigolo !"],joke:["Qu'est-ce qu'un bonhomme de neige met sur son gâteau ? Du sucre glace !","Pourquoi le lutin apporte-t-il une échelle ? Pour atteindre l'étoile du sapin !"],riddle:["Je suis verte en hiver, on me décore de guirlandes. Qui suis-je ? Un sapin !"],song:["Ho ho ho, flocons dansent au carreau, les étoiles brillent tout là-haut !"],play:["Jouons à deviner un objet de l'atelier : il a des roues et fait tchou-tchou !"]},
+ elf:{color:["Vert comme mon bonnet et doré comme mes grelots !"],food:["Des biscuits bien croquants, surtout ceux en forme d'étoile."],pet:["Le chat de Noël me vole parfois un ruban ! Quel coquin."],friends:["Les autres lutins et le Père Noël sont mes amis de l'atelier."],hobby:["J'aime empiler les paquets et faire des pirouettes !"],sleep:["Je fais une petite sieste quand mes grelots arrêtent de tinter."],weather:["Il neige près de l'atelier, j'ai les oreilles toutes froides !"],laugh:["Hi hi hi ! Oups, je rigole tellement que mon bonnet glisse !"],holiday:["Noël ! On peut décorer mille paquets de ruban !"],drawing:["Dessine un lutin avec un bonnet beaucoup trop grand !"],joke:["Pourquoi le lutin a-t-il mis ses chaussettes à l'envers ? Pour marcher en rigolant !","Que dit un ruban à un autre ruban ? On fait un nœud ensemble ?"],riddle:["Je sonne quand on me secoue et je suis accroché au bonnet. Un grelot !"],song:["Un grelot, deux rubans, Fripouille danse en rigolant !"]},
+ mrs:{color:["J'aime les couleurs crème et rouge, comme mon joli tablier."],food:["Des sablés à la vanille et une bonne compote de pommes."],pet:["Le petit chat de Noël aime se blottir près du four... quand il est froid !"],friends:["Le Père Noël, les lutins et les rennes sont mes compagnons de conte."],hobby:["J'aime décorer des biscuits et faire de belles écharpes."],sleep:["Quand la journée se termine, je prends une pause bien méritée."],weather:["Dehors, la neige tombe doucement ; ici, le chocolat est bien chaud."],laugh:["Ha ha ! Quelle drôle de petite aventure !"],holiday:["J'aime les soirées d'hiver avec une histoire et une boisson chaude."],drawing:["Dessine des biscuits avec des visages souriants !"],joke:["Que dit un biscuit à un autre biscuit ? Tu es à croquer !"],riddle:["Je suis rond, je sens bon la vanille et je croque sous la dent. Un biscuit !"],song:["Une étoile de farine, un rire dans la cuisine, les sablés sont tout dorés !"]},
+ bunny:{color:["Rose, jaune et vert, toutes les couleurs des œufs de Pâques !"],food:["Le chocolat, et de bonnes carottes croquantes !"],pet:["Mes amis les poussins sautillent partout dans le jardin."],friends:["Les petits poussins et les lapins de la chocolaterie."],hobby:["J'adore peindre des œufs avec des points et des fleurs."],sleep:["Je me repose dans un petit terrier de conte après mes bonds."],weather:["Je saute dans les prés imaginaires, au milieu des fleurs de printemps."],laugh:["Hop hop ! Ha ha ha ! Je bondis de joie !"],holiday:["Pâques, avec les fleurs, les chocolats et les paniers colorés."],drawing:["Dessine un œuf avec des rayures arc-en-ciel !"],joke:["Pourquoi le lapin est-il très rapide ? Parce qu'il a des bonds d'avance !"],riddle:["Je suis orange, je pousse sous la terre, les lapins m'aiment. Une carotte !"],song:["Hop hop, petit lapin, des fleurs le long du chemin !"]},
+ mouse:{color:["Le bleu nuit et l'argenté des étoiles."],food:["Un petit morceau de fromage et des miettes de biscuit."],pet:["J'aime les amis minuscules, comme les papillons et les coccinelles."],friends:["Les petites souris des étoiles et les oiseaux de nuit des contes."],hobby:["Je fabrique des étoiles en papier et de minuscules enveloppes."],sleep:["Je me repose dans mon petit nid de papier tout doux."],weather:["La lune éclaire mon atelier imaginaire, et les étoiles scintillent."],laugh:["Hi hi ! Je ris tout doucement, pour ne pas réveiller les étoiles."],holiday:["J'aime les nuits tranquilles et les belles histoires de lune."],drawing:["Dessine une toute petite souris sur un grand croissant de lune !"],joke:["Pourquoi la souris range-t-elle ses crayons ? Pour faire un dessin de fromage !"],riddle:["Je brille la nuit et je ressemble parfois à un petit croissant. La lune !"],song:["Petite étoile au-dessus des toits, brille doucement, éclaire nos pas !"]},
+ jack:{color:["Orange citrouille, violet et noir étoilé !"],food:["J'aime les biscuits en forme de fantômes rigolos."],pet:["Les chauves-souris de mon conte adorent mes lanternes."],friends:["Potiron et les petits fantômes rigolos de la ville des lanternes."],hobby:["J'invente des costumes amusants et des farces gentilles."],sleep:["Même les squelettes de conte font une pause sous leur grand chapeau !"],weather:["Une petite brise d'automne fait danser les feuilles autour des lanternes."],laugh:["Ah ah ah ! Un grand rire de théâtre, sans faire peur !"],holiday:["Halloween, la fête des costumes et des lanternes !"],drawing:["Dessine un fantôme qui porte un chapeau trop grand et sourit !"],joke:["Pourquoi le fantôme a-t-il mis un drap neuf ? Pour être chic à la fête !"],riddle:["Je suis orange et je peux devenir une lanterne. Une citrouille !"],song:["Lanternes orange, dansez en rond, les petits fantômes font des chansons !"]},
+ scarecrow:{color:["Orange comme ma tête et vert comme les feuilles du jardin !"],food:["Dans mon conte, j'aime les petites graines et les pommes d'automne."],pet:["Les moineaux sont mes amis, ils se posent sur mon chapeau."],friends:["Les oiseaux, Mister Jack et les citrouilles souriantes."],hobby:["Je regarde pousser des fleurs et compte les papillons."],sleep:["Je me repose quand le soleil se couche sur le potager."],weather:["Dans le jardin, le vent fait cric-crac avec les feuilles d'automne."],laugh:["Hi hi ! Attention, mon chapeau de paille tremble quand je ris !"],holiday:["J'aime l'automne et les citrouilles colorées."],drawing:["Dessine un épouvantail avec deux moineaux sur son chapeau !"],joke:["Pourquoi la citrouille sourit-elle ? Parce qu'elle a la tête pleine de soleil !"],riddle:["Je porte du jaune, je tourne vers le soleil et je pousse au jardin. Un tournesol !"],song:["Les graines poussent, les oiseaux chantent, Potiron sourit dans le vent !"]},
+ cupid:{color:["Le rose tendre, le blanc des nuages et le doré de mon auréole."],food:["Une petite tartine au miel, comme un rayon de soleil."],pet:["J'aime les petites colombes et les papillons de mon jardin imaginaire."],friends:["Les amis qui partagent, s'entraident et font de jolis dessins."],hobby:["Je fabrique des cartes d'amitié et des cœurs en papier."],sleep:["Je me repose sur un gros nuage doux dans notre conte."],weather:["Dans mon jardin de nuages, des rayons dorés brillent doucement."],laugh:["Hi hi ! Mes petites ailes frétillent quand je suis joyeux !"],holiday:["La fête de l'amitié, pour dire merci aux gens qui comptent."],drawing:["Dessine un cœur arc-en-ciel avec un mot gentil à l'intérieur !"],joke:["Que dit un nuage qui a reçu une jolie carte ? Je suis aux anges !"],riddle:["Je suis blanc, doux, et je flotte dans le ciel. Un nuage !"],song:["Des cœurs en papier, un sourire partagé, la gentillesse sait voyager !"]},
+ leprechaun:{color:["Le vert trèfle et le doré des trésors de conte !"],food:["Un bon morceau de pain et de la confiture de mûres."],pet:["J'aime les petits oiseaux de mon vallon et les escargots malins."],friends:["Les oiseaux, les jardiniers de conte et les autres leprechauns."],hobby:["Je cache des petites énigmes et cherche les trèfles."],sleep:["Je fais une pause dans ma petite chaumière de conte."],weather:["Une pluie légère met des gouttes brillantes sur les trèfles !"],laugh:["Hi hi hi ! Ah, une petite malice de Lucky !"],holiday:["La Saint-Patrick, avec ses trèfles et ses histoires irlandaises."],drawing:["Dessine un arc-en-ciel au-dessus d'un jardin de trèfles !"],joke:["Pourquoi Lucky met-il un trèfle dans son chapeau ? Pour garder un peu de chance !"],riddle:["Je suis un arc de sept couleurs après la pluie. Un arc-en-ciel !"],song:["Un trèfle vert, sept couleurs dans l'air, Lucky danse au vallon clair !"]}
+};
+const topics={
+ santa:[
+ [/^(?:comment (?:vole|fonctionne) (?:ton|le) traineau|comment (?:tes|les) rennes volent|pourquoi les rennes volent|comment volent les rennes)$/,"Dans notre conte, les rennes tirent le traîneau grâce à la magie des étoiles. En réalité, les rennes ne volent pas."],
+ [/^(?:combien (?:as tu|y a t il|de) (?:de )?rennes|combien de rennes as tu|tu as combien de rennes)$/,"Dans beaucoup de contes, mon traîneau est tiré par huit rennes, et parfois Rudolph au nez rouge les rejoint !"],
+ [/^(?:comment s appelle(?:nt)? (?:ton|tes|le|les) rennes?|comment s appelle le renne au nez rouge|quel est le nom du renne au nez rouge)$/,"Le célèbre renne au nez rouge s'appelle Rudolph. Il est plein d'entrain dans les histoires !"],
+ [/^(?:pourquoi (?:rudolph|le renne) a (?:le|un) nez rouge|pourquoi son nez est rouge)$/,"Dans le conte de Rudolph, son nez rouge brille comme une petite lanterne pour éclairer le traîneau."],
+ [/^(?:comment (?:fais|fabriques|construis) tu (?:des|les) jouets|comment fabrique t on les jouets|comment les lutins fabriquent les jouets)$/,"Les lutins assemblent des pièces, les peignent, puis vérifient que chaque jouet fonctionne dans notre atelier imaginaire."],
+ [/^(?:pourquoi (?:es tu|tu es) habille en rouge|pourquoi ton manteau est rouge)$/,"Le rouge est la couleur traditionnelle de mon manteau dans beaucoup d'illustrations de Noël, et il ressort bien sur la neige !"],
+ [/^(?:comment entre[s]? tu dans les maisons|comment passes tu par la cheminee|comment fais tu sans cheminee)$/,"Dans les contes, on imagine que la magie permet de déposer les cadeaux. Dans la vraie vie, personne ne doit entrer chez les gens sans permission."],
+ [/^(?:ou ranges tu les cadeaux|ou sont les cadeaux|ou est ton traineau)$/,"Dans l'atelier imaginaire, les paquets sont rangés près du traîneau, avec de jolies étiquettes."],
+ [/^(?:quel est le travail des lutins|que font les lutins|est ce que les lutins travaillent)$/,"Ils fabriquent, décorent et emballent les jouets dans nos histoires. Ils aiment aussi prendre des pauses et rigoler."],
+ [/^(?:pourquoi les enfants mettent des biscuits|pourquoi les gens mettent des biscuits a noel)$/,"C'est une jolie tradition de Noël pour s'amuser et partager un goûter en famille."],
+ [/^(?:tu es pret pour noel|es tu pret pour noel|la tournee est elle prete)$/,"Ho ho ho ! Dans notre conte, je vérifie le traîneau, les rubans et les grelots."],
+ [/^(?:tu as un sapin|as tu un sapin|comment decores tu ton sapin)$/,"J'ai un joli sapin imaginaire avec des étoiles, des rubans rouges et des petites clochettes."],
+ [/^(?:quand pars tu|quand fais tu la tournee|quand passes tu|quand commence la tournee)$/,"Dans les histoires de Noël, le traîneau part pendant la nuit du 24 au 25 décembre."],
+ [/^(?:que manges tu a noel|quel est ton biscuit prefere|tu aimes le chocolat chaud)$/,"Les sablés de la Mère Noël et un chocolat chaud me font toujours sourire !"]
+ ],
+ elf:[
+ [/^(?:que fabriques tu|qu est ce que tu fabriques|quel jouet fabriques tu|quel est ton jouet prefere)$/,"Je fabrique un petit train en bois, avec des roues rouges et un wagon plein de rubans."],
+ [/^(?:tu es un lutin farceur|es tu un lutin farceur|tu fais des farces|aimes tu les farces)$/,"Oui, des farces rigolotes et gentilles ! Une fois, j'ai mis des grelots sur mon propre bonnet."],
+ [/^(?:combien de lutins y a t il|vous etes combien de lutins)$/,"Il y en a plein dans les contes de Noël, chacun avec son petit talent !"],
+ [/^(?:tu connais le pere noel|es tu l ami du pere noel|tu travailles pour le pere noel)$/,"Dans notre histoire, je bricole avec le Père Noël. Il m'aide quand je mélange les rubans !"],
+ [/^(?:que fais tu avec les rubans|pourquoi as tu des grelots)$/,"Je décore les paquets avec les rubans, et mes grelots font ding ding quand je bondis."],
+ [/^(?:tu as un bonnet|pourquoi ton bonnet est pointu)$/,"Mon bonnet pointu est parfait pour accrocher un petit grelot de conte !"],
+ [/^(?:tu es petit|quelle taille fais tu|combien mesures tu)$/,"Je suis un petit lutin de conte, juste assez grand pour travailler sur mon établi imaginaire !"]
+ ],
+ mrs:[
+ [/^(?:que prepares tu a manger|qu est ce que tu cuisines aujourd hui|quel est ton gateau prefere)$/,"Je prépare des sablés en forme d'étoiles, et une tarte aux pommes pour les lutins."],
+ [/^(?:tu connais les lutins|tu aides les lutins|aides tu le pere noel)$/,"Oui, je leur apporte des biscuits et je les aide à ranger le courrier dans notre histoire."],
+ [/^(?:aimes tu cuisiner|tu sais cuisiner|tu fais des gateaux)$/,"Oui ! Dans mon univers, j'aime faire des gâteaux et décorer les biscuits de couleurs différentes."],
+ [/^(?:comment va le chat|que fait le chat de noel)$/,"Le chat de Noël adore se rouler dans les rubans. Il faut souvent les lui enlever des pattes !"],
+ [/^(?:ou est fripouille|que fait fripouille)$/,"Fripouille est à l'atelier. Je l'ai aperçu avec des rubans jusque sur son bonnet !"],
+ [/^(?:quelle est ta recette preferee|tu as une recette de biscuits)$/,"J'aime les petits sablés à la vanille. Pour cuisiner en vrai, le mieux est de demander à un adulte de préparer la pâte avec toi."]
+ ],
+ bunny:[
+ [/^(?:comment fais tu le chocolat|comment fabriques tu le chocolat|d ou vient le chocolat)$/,"Le chocolat vient du cacao. Dans notre chocolaterie imaginaire, je le transforme en petits œufs et lapins !"],
+ [/^(?:pourquoi les oeufs a paques|pourquoi (?:tu|on) cache(?:s)? les oeufs)$/,"C'est une tradition amusante du printemps : on cache des œufs, puis on part les chercher en famille."],
+ [/^(?:ou caches tu les oeufs|ou sont les oeufs|tu caches des oeufs)$/,"Dans mes histoires, j'imagine des œufs derrière les fleurs et sous de grandes feuilles, sans entrer chez des gens."],
+ [/^(?:aimes tu les carottes|tu manges des carottes|tu aimes les carottes)$/,"Hop hop ! Les carottes croquantes sont délicieuses pour mon petit lapin de conte."],
+ [/^(?:pourquoi tu sautes|sais tu sauter|tu sautes haut)$/,"Mes grandes pattes me permettent de faire de jolis bonds dans les prés imaginaires !"],
+ [/^(?:quel est ton oeuf prefere|comment colores tu les oeufs)$/,"J'aime les œufs ornés de fleurs, de points dorés et de rayures arc-en-ciel."],
+ [/^(?:quand est paques|quelle est la date de paques)$/,"La date de Pâques change chaque année. C'est une fête du printemps."]
+ ],
+ mouse:[
+ [/^(?:pourquoi les dents tombent|pourquoi les dents de lait tombent|est ce que les dents repoussent)$/,"Les dents de lait laissent progressivement la place aux dents définitives. Si une dent t'inquiète, parle à un adulte ou à ton dentiste."],
+ [/^(?:que fais tu la nuit|tu travailles la nuit|quand travailles tu)$/,"Dans mon conte, j'attends que les étoiles brillent pour plier mes minuscules enveloppes."],
+ [/^(?:tu as une maison|comment est ta maison|a quoi ressemble ta maison)$/,"Une toute petite maison de papier doré dans un jardin d'étoiles imaginaires."],
+ [/^(?:pourquoi es tu si petite|quelle taille fais tu|tu es toute petite)$/,"Je suis une petite souris de conte, assez petite pour me cacher derrière un bouton !"],
+ [/^(?:tu connais le pere noel|es tu amie avec le pere noel)$/,"Dans les histoires de Merveilles, le Père Noël et moi échangeons parfois des idées de petits bricolages."],
+ [/^(?:tu gardes les dents|tu collectionnes les dents|pourquoi tu prends les dents)$/,"Dans les contes, les dents de lait rappellent qu'on grandit. Je préfère fabriquer de jolies étoiles en papier."],
+ [/^(?:tu portes une robe|tu portes des ailes|comment es tu habillee)$/,"Je porte un petit vêtement de conte, avec des couleurs douces et des détails argentés."]
+ ],
+ jack:[
+ [/^(?:pourquoi tu es un squelette|es tu un squelette|tu es un squelette)$/,"Je suis Mister Jack, un squelette imaginaire et gentil des histoires d'Halloween. Rien de bien effrayant !"],
+ [/^(?:tu fais peur|est ce que tu fais peur|tu veux me faire peur)$/,"Non, je préfère les farces rigolotes et les costumes amusants. On est là pour sourire."],
+ [/^(?:pourquoi les citrouilles a halloween|pourquoi des lanternes|comment fais tu tes lanternes)$/,"Les lanternes de citrouille font partie des traditions d'Halloween. Dans mon conte, elles décorent joyeusement la ville."],
+ [/^(?:tu connais potiron|ou est potiron|que fait potiron)$/,"Potiron est mon ami du jardin ! Il compte les citrouilles et veille sur les oiseaux."],
+ [/^(?:tu aimes les bonbons|quels bonbons aimes tu)$/,"J'aime imaginer des bonbons orange et violets en forme de petites étoiles."],
+ [/^(?:quel costume portes tu|pourquoi as tu un chapeau)$/,"Mon grand chapeau de théâtre est idéal pour la parade des lanternes !"]
+ ],
+ scarecrow:[
+ [/^(?:pourquoi tu as une tete de citrouille|pourquoi ta tete est une citrouille|es tu une citrouille)$/,"Je suis un épouvantail de conte, et ma tête de citrouille me donne un grand sourire !"],
+ [/^(?:pourquoi tu ne fais pas peur aux oiseaux|tu fais peur aux oiseaux|aimes tu les moineaux)$/,"Je préfère être leur ami. Ils peuvent se poser sur mon chapeau et chanter dans le jardin."],
+ [/^(?:comment poussent les citrouilles|comment pousse une citrouille|d ou viennent les citrouilles)$/,"Une petite graine germe dans la terre, forme des feuilles, puis une grande plante peut donner des citrouilles."],
+ [/^(?:tu connais mister jack|ou est mister jack|que fait mister jack)$/,"Mister Jack prépare ses lanternes. Je lui envoie parfois de jolies citrouilles dans nos contes."],
+ [/^(?:que fais tu quand il pleut|tu aimes la pluie)$/,"La pluie fait du bien à mes plantes. Je regarde les gouttes danser sur les feuilles."],
+ [/^(?:pourquoi tu portes un chapeau|quel est ton chapeau)$/,"Mon chapeau de paille protège ma jolie tête de citrouille dans le conte !"]
+ ],
+ cupid:[
+ [/^(?:pourquoi tu as des ailes|tu sais voler|comment voles tu)$/,"Dans notre histoire, mes petites ailes me permettent de passer d'un nuage imaginaire à l'autre."],
+ [/^(?:pourquoi as tu une aureole|pourquoi une aureole|c est quoi ton aureole)$/,"C'est un petit cercle doré de conte au-dessus de ma tête, comme un rayon de soleil."],
+ [/^(?:pourquoi tu as des coeurs|pourquoi tu fais des cartes|pourquoi des coeurs)$/,"Les cœurs de papier rappellent la gentillesse, le partage et l'amitié, sans demander quoi que ce soit en retour."],
+ [/^(?:tu es un ange|es tu un ange|tu es un petit ange)$/,"Je suis Cupidon, un petit ange imaginaire qui aime fabriquer des cartes d'amitié."],
+ [/^(?:comment se faire des amis|comment etre un bon ami|comment aider un ami)$/,"On peut écouter, partager et respecter quand quelqu'un veut jouer ou préfère être tranquille."],
+ [/^(?:que faire pour etre gentil|donne moi un mot gentil|tu peux dire un mot gentil)$/,"Tu peux dire : « Merci d'être là ! » Un petit dessin ou un sourire peut aussi faire plaisir."]
+ ],
+ leprechaun:[
+ [/^(?:pourquoi tu es habille en vert|pourquoi tes habits sont verts|pourquoi tu portes du vert)$/,"Le vert rappelle les trèfles et l'Irlande dans les histoires de la Saint-Patrick."],
+ [/^(?:pourquoi un trefle porte bonheur|c est quoi un trefle|combien de feuilles a un trefle)$/,"Le trèfle a souvent trois feuilles. Dans les contes, un trèfle à quatre feuilles symbolise parfois la chance."],
+ [/^(?:ou est le pot d or|as tu un pot d or|tu as de l or|tu as un coffre)$/,"Mon trésor est un objet de conte : je préfère un coffre plein de graines et de jolis cailloux brillants."],
+ [/^(?:comment se forme un arc en ciel|pourquoi il y a un arc en ciel|combien de couleurs a un arc en ciel)$/,"La lumière du soleil traverse les gouttes d'eau et forme un arc de couleurs dans le ciel."],
+ [/^(?:tu viens d irlande|tu es irlandais|ou se trouve l irlande)$/,"Les leprechauns viennent de légendes irlandaises. L'Irlande est une île à l'ouest de la Grande-Bretagne."],
+ [/^(?:tu sais danser|tu danses|quelle danse fais tu)$/,"Je fais une petite danse de conte au milieu des trèfles. Un pas à gauche, un pas à droite !"]
+ ]
+};
+const stories=[
+ [/^(?:un chat|des chats|chat|chaton|un chaton|des chatons|le chat de noel)$/,["Un chaton a trouvé un ruban bleu sous un sapin. Il l'a transformé en jouet pour ses amis et toute la maison s'est remplie de ronrons.","Un chat voulait attraper une étoile de papier. En grimpant sur un coussin, il l'a fait tomber, puis l'a offerte à un petit oiseau."]],
+ [/^(?:un lutin|des lutins|lutin|lutins|noel|pere noel|du pere noel|un pere noel)$/,["Un lutin avait fabriqué un petit train sans wagon. Ses amis lui ont prêté des morceaux de bois colorés, et le train a bientôt fait le tour de l'atelier !","Un lutin a perdu son grelot. Un renne l'a retrouvé dans un paquet de rubans, et ils ont inventé une danse pour fêter ça !"]],
+ [/^(?:un renne|des rennes|renne|rennes|rudolph|rudolphe)$/,["Un petit renne avait peur de traverser un pont de conte. Ses amis l'ont attendu et encouragé, puis ils ont trouvé ensemble un pré plein de carottes.","Un renne a fait tinter son grelot dans la neige. Les lutins ont suivi la petite musique et découvert une étoile en papier !"]],
+ [/^(?:un dragon|des dragons|dragon|dragons)$/,["Un petit dragon ne voulait pas effrayer ses amis. Il soufflait de jolies bulles de savon multicolores, et tout le village riait en les regardant flotter !","Un dragon avait perdu une écaille dorée. Une souris l'a retrouvée et ils en ont fabriqué un petit bateau de conte."]],
+ [/^(?:une fee|des fees|fee|fees|une princesse|des princesses|princesse|princesses)$/,["Une princesse a rencontré une fée qui avait perdu sa baguette. Ensemble, elles ont planté un jardin de fleurs lumineuses et partagé leur joie.","Une fée a offert à une princesse trois graines de tournesol. Elles ont fleuri près du château et les oiseaux ont organisé une fête !"]],
+ [/^(?:un lapin|des lapins|lapin|lapins|paques|chocolat)$/,["Un lapin avait caché un œuf arc-en-ciel, mais il avait oublié où. Son ami poussin a suivi les traces de paillettes : ils l'ont retrouvé sous une grande feuille !","Un petit lapin voulait peindre un œuf bleu. Tous ses amis lui ont prêté des pinceaux, et l'œuf est devenu une petite œuvre d'art."]],
+ [/^(?:une souris|des souris|souris|petite souris|la petite souris)$/,["Une petite souris a trouvé une étoile en papier déchirée. Elle l'a réparée avec un ruban doré, puis l'a suspendue au-dessus de son lit.","La petite souris avait un minuscule bateau. Le vent l'a emporté jusqu'à une fleur et elle y a rencontré un papillon très gentil."]],
+ [/^(?:une citrouille|des citrouilles|citrouille|halloween|un fantome|des fantomes|fantome|fantomes)$/,["Une citrouille souriante voulait participer à une fête. Un petit fantôme lui a prêté une lanterne et tout le jardin s'est mis à danser !","Un fantôme rigolo a oublié son chapeau. Potiron l'a retrouvé près d'un tournesol : ils ont ri et décoré le jardin ensemble."]],
+ [/^(?:un ange|des anges|ange|anges|amitie|l amitie|un coeur|des coeurs|coeur)$/,["Un petit ange avait oublié comment faire un cœur en papier. Ses amis lui ont appris à plier doucement, et chacun a reçu une petite carte de remerciement.","Deux amis avaient chacun un crayon. Ils ont partagé leurs couleurs et dessiné un arc-en-ciel qui leur rappelait de s'entraider."]],
+ [/^(?:un trefle|des trefles|trefle|trefles|arc en ciel|un arc en ciel|un leprechaun)$/,["Un leprechaun a trouvé une graine brillante au pied d'un arc-en-ciel. Il l'a plantée et un jardin de trèfles a poussé dans le vallon !","Un petit trèfle cherchait des amis. Les oiseaux lui ont apporté de l'eau de pluie, et bientôt un joli pré s'est rempli de fleurs."]],
+ [/^(?:un chien|des chiens|chien|chiens|un chiot|chiot)$/,["Un chiot a retrouvé une balle rouge sous les feuilles. Il l'a rapportée à son ami et tous deux ont couru dans un pré fleuri !"]],
+ [/^(?:un ours|ours|un ourson|ourson)$/,["Un petit ours voulait partager son panier de pommes. Les animaux du bois ont préparé une jolie table de conte et raconté leurs meilleures histoires !"]],
+ [/^(?:une licorne|licorne|des licornes)$/,["Une licorne avait une crinière sans couleur. Ses amis lui ont prêté des rubans de toutes les couleurs et elle a dansé sous un arc-en-ciel !"]]
+];
+const recent=new Map();
+function match(c,text,random=Math.random){
+ const raw=String(text||"").trim();if(raw.length>190||/\?\s*[^?\s]/.test(raw))return null;
+ let t=norm(raw).replace(/^(?:bonjour|salut|coucou|bonsoir|allo) /,"").replace(/ (?:s il te plait|s il vous plait|stp|svp|merci)$/,"");
+ const name=norm(c?.name);if(name)t=t.replace(new RegExp("^(?:"+name+") +"),"").replace(new RegExp(" +(?:"+name+")$"),"");
+ const v=voice[c?.id]||{};
+ const answer=(intent,options)=>{
+  const all=Array.isArray(options)?options:[options],key=c?.id+"|"+intent+"|"+all[0],last=recent.get(key);
+  const a=all.length>1?all.filter(x=>x!==last):all,chosen=a[Math.min(a.length-1,Math.floor(random()*a.length))]||all[0];
+  if(recent.size>500)recent.clear();recent.set(key,chosen);return {text:chosen,kind:"programmed",intent};
+ };
+ for(const [id,[re,fallback]] of Object.entries(common))if(re.test(t))return answer(id,v[id]||fallback);
+ for(const [re,resp] of topics[c?.id]||[])if(re.test(t))return answer("topic",resp);
+ if(/^(?:combien de jours (?:avant|jusqu a) noel|dans combien de jours (?:est|c est) noel|combien de dodos avant noel|il reste combien de jours avant noel)$/.test(t)){
+  const now=new Date(),base=Date.UTC(now.getFullYear(),now.getMonth(),now.getDate());let target=Date.UTC(now.getFullYear(),11,25);if(target<base)target=Date.UTC(now.getFullYear()+1,11,25);const days=Math.round((target-base)/86400000);
+  return answer("countdown",days===0?"C’est Noël aujourd’hui ! Joyeuse fête !":"Il reste "+days+" "+(days===1?"jour":"jours")+" avant Noël, le 25 décembre.");
+ }
+ if(c?.id==="santa"){
+  if(/^(?:j ai ete sage|j ai ete gentille|j ai ete gentil|est ce que j ai ete sage|suis je sage|est ce que je suis sage|suis je sur (?:ta|la) liste des enfants sages)$/.test(t))return answer("kindness",["Ho ho ho ! Personne n'a besoin d'être parfait. Faire de son mieux et apprendre de ses erreurs, c'est important.","Tu peux être fière ou fier des petits gestes gentils que tu fais. Je ne surveille pas ce que tu fais : je suis un personnage de conte."]);
+  if(/^(?:je veux|je voudrais|j aimerais|est ce que je peux avoir|peux tu m apporter) (?:un|une|des|du|de la) (?:velo|trottinette|poupee|peluche|train|voiture|camion|livre|jeu(?:x)?|jouet(?:s)?|figurine(?:s)?|lego|legos|chocolat|cuisine|dinette|puzzle|coloriage(?:s)?|crayon(?:s)?|ballon|patins|console|jeu video|dinosaure|dragon|licorne)(?: pour noel)?$/.test(t))return answer("wish",["Ho ho ho ! C'est une chouette idée de cadeau. Dans notre conte, on peut imaginer de belles surprises, sans promettre un cadeau précis.","J'ai bien compris ton souhait ! On peut rêver de jolis cadeaux dans nos histoires."]);
+ }
+
+ const story=t.match(/^(?:raconte(?: moi)?|invente(?: moi)?|peux tu (?:me )?raconter|pourrais tu (?:me )?raconter) (?:une|un) (?:petite? |courte? |autre )?(?:histoire|conte) (?:de |d |sur |avec |du |des )(.+)$/);
+ if(story)for(const [re,resp] of stories)if(re.test(story[1]))return answer("story-topic",resp);
+ return null;
+}
+function count(){return Object.keys(common).length+Object.values(voice).reduce((n,v)=>n+Object.values(v).reduce((k,a)=>k+a.length,0),0)+Object.values(topics).reduce((n,a)=>n+a.length,0)+stories.reduce((n,a)=>n+a[1].length,0)}
+root.MerveillesQuick={match,count};
 })(window);
 
 </script><script>
@@ -923,6 +1112,7 @@ const common={
  events:[["parcel","Un colis arrive","Oh, un colis ! Une petite seconde."],["call","Un autre appel arrive","Tiens, un autre appel. Je rappellerai."],["door","On frappe à la porte","On frappe à la porte ! Un petit instant."]]
 };
 const aliases={santa:"pere noel|le pere noel",elf:"fripouille|lutin|le lutin",mrs:"mere noel|la mere noel",bunny:"lapin|lapin de paques|le lapin de paques",mouse:"petite souris|la petite souris",jack:"mister jack|jack",scarecrow:"potiron|epouvantail",cupid:"cupidon",leprechaun:"lucky|leprechaun",reindeer:"renne|rennes|les rennes"};
+const recent=new Map();
 function match(c,text,random=Math.random){
  const raw=String(text||"").trim();
  if(!raw||raw.length>180||/\?\s*[^?\s]/.test(raw))return null;
@@ -943,7 +1133,11 @@ function match(c,text,random=Math.random){
   if(names)t=t.replace(new RegExp("^(?:"+names+") +"),"").replace(new RegExp(" +(?:"+names+")$"),"");
  }
  const d=data[c?.id]||common;
- const answer=(intent,options)=>options?.length?{kind:"programmed",intent,text:pick(options,random)}:null;
+ const answer=(intent,options)=>{
+  if(!options?.length)return null;const key=c?.id+"|"+intent+"|"+options[0],last=recent.get(key);
+  const alternatives=options.filter(v=>v!==last),chosen=pick(alternatives.length?alternatives:options,random);
+  if(recent.size>500)recent.clear();recent.set(key,chosen);return {kind:"programmed",intent,text:chosen};
+ };
  if(greetOnly)return answer("hello",d.hello||common.hello);
  if(/^(?:ca va|comment (?:vas tu|tu vas|allez vous|va tu|tu va)|tu vas bien|est ce que tu vas bien|comment ca va|comment te sens tu|tout va bien|tu es en forme)$/.test(t))return answer("mood",d.mood||common.mood);
  if(/^(?:merci|merci beaucoup|merci bien|je te remercie|super merci|d accord merci)$/.test(t))return answer("thanks",common.thanks);
@@ -957,9 +1151,9 @@ function match(c,text,random=Math.random){
  if(/^(?:ou es tu|tu es ou|ou est tu|ou vis tu|ou habites tu|tu habites ou|tu es dans quel endroit|ou te trouves tu)$/.test(t)&&c?.place)return answer("place",["Mon univers imaginaire : "+c.place+"."]);
  if(/^(?:que fais tu|tu fais quoi|qu est ce que tu fais|que fais tu aujourd hui|qu est ce que tu fais aujourd hui|tu fais quoi aujourd hui|raconte moi ta journee|comment se passe ta journee|tu travailles|es tu occupe|tu es occupe)$/.test(t))return answer("day",d.day);
  if(c?.id==="santa"&&/^(?:raconte(?: moi)? (?:une|un) (?:petite? )?(?:histoire|conte) de noel|une histoire de noel|un conte de noel)$/.test(t))return answer("story",d.story);
- if(/^(?:raconte(?: moi)? (?:une|un) (?:petite? |courte? )?(?:histoire|conte)(?: magique)?|peux tu (?:me )?raconter (?:une|un) (?:petite? |courte? )?(?:histoire|conte)(?: magique)?|une histoire|un conte)$/.test(t))return answer("story",d.story);
+ if(/^(?:raconte(?: moi)? (?:une|un) (?:petite? |courte? |autre )?(?:histoire|conte)(?: magique)?|peux tu (?:me )?raconter (?:une|un) (?:petite? |courte? |autre )?(?:histoire|conte)(?: magique)?|une histoire|un conte)$/.test(t))return answer("story",d.story);
  for(const [re,options] of d.topic||[]){if(re.test(t))return answer("topic",options)}
- return null;
+ return root.MerveillesQuick?.match(c,raw,random)||null;
 }
 function event(c,previous,random=Math.random){
  const pool=(data[c?.id]||common).events,choices=pool.filter(x=>x[0]!==previous);
@@ -967,6 +1161,164 @@ function event(c,previous,random=Math.random){
  return {type:p[0],label:p[1],line:p[2],icon:{parcel:"📦",call:"☎",door:"🚪"}[p[0]]};
 }
 root.MerveillesHybrid={match,event,normalize};
+})(window);
+
+</script><script>
+/* Scènes de fiction originales, jouées entièrement sur l'appareil.
+   Le réseau neuronal continue de calculer en parallèle. */
+(function(root){
+"use strict";
+const world={
+ santa:{fault:"Oh, encore ce maudit chat de Noël qui a grignoté les câbles !",parcel:"un colis de rubans pour les jouets",caller:"Fripouille, à l'atelier",guest:"Un lutin vient de faire tomber sa boîte de grelots !",pet:"Le chat de Noël essaie de prendre mon bonnet !",lost:"Où ai-je posé mes lunettes ? Ah, les voilà !",done:"Merci, Fripouille ! Tout est rangé."},
+ elf:{fault:"Oups ! J'ai encore emmêlé le câble dans les rubans !",parcel:"un paquet de grelots neufs",caller:"le Père Noël, qui attend ses rubans",guest:"Un lutin est passé avec un énorme rouleau de papier !",pet:"Le petit chat s'est caché dans ma boîte de rubans !",lost:"Où sont mes ciseaux de papier ? Ah, sous le bonnet !",done:"Voilà, c'est bien rangé !"},
+ mrs:{fault:"Oh là là ! Le chat a tiré sur le fil près de la table !",parcel:"un panier de farine et de vanille",caller:"le Père Noël depuis l'atelier",guest:"Oh, un lutin vient chercher les biscuits !",pet:"Le chat a encore fait tomber une pelote de laine !",lost:"Où ai-je mis mes lunettes de lecture ? Ah, sur la table !",done:"Voilà, le panier est posé."},
+ bunny:{fault:"Hop ! Un poussin a tiré sur le fil de la chocolaterie !",parcel:"un panier d'œufs colorés",caller:"la chocolaterie des prés",guest:"Un poussin vient apporter des pinceaux !",pet:"Un petit poussin court autour de mon panier !",lost:"Où est mon pinceau bleu ? Ah, près des œufs !",done:"Hop hop, tout est en place !"},
+ mouse:{fault:"Oh ! Mon petit fil de téléphone s'est coincé sous un bouton !",parcel:"un paquet de papier doré",caller:"une souris de l'atelier des étoiles",guest:"Un petit oiseau apporte un morceau de papier !",pet:"Un papillon vient se poser sur mon bonnet !",lost:"Où ai-je posé ma toute petite enveloppe ? Ah, la voilà !",done:"Voilà, le papier est rangé."},
+ jack:{fault:"Oh ! Une chauve-souris a accroché mon câble avec son aile !",parcel:"une caisse de lanternes",caller:"Potiron depuis son jardin",guest:"Un petit fantôme vient apporter un chapeau !",pet:"Une chauve-souris joue avec mon grand chapeau !",lost:"Où est mon chapeau de parade ? Ah, sur la chaise !",done:"Parfait, les lanternes sont à leur place."},
+ scarecrow:{fault:"Oh ! Un moineau a tiré sur le fil de mon téléphone !",parcel:"un panier de graines de tournesol",caller:"Mister Jack et ses lanternes",guest:"Un oiseau nous apporte de petites graines !",pet:"Un moineau essaie de se poser sur ma tête !",lost:"Où est ma petite pelle de jardin ? Ah, près du pot !",done:"Voilà, les graines sont bien rangées."},
+ cupid:{fault:"Oh ! Une plume s'est coincée près du fil de mon téléphone !",parcel:"une boîte de cartes d'amitié",caller:"l'atelier des cœurs en papier",guest:"Un petit ange apporte un paquet de crayons !",pet:"Une colombe vient jouer avec mes rubans !",lost:"Où est mon crayon rose ? Ah, au bord du nuage !",done:"Voilà, les cartes sont en place."},
+ leprechaun:{fault:"Ah ! Un petit oiseau a emmêlé le fil avec des trèfles !",parcel:"un panier de graines et de trèfles",caller:"le vallon des trèfles",guest:"Un voisin du vallon apporte une petite boîte !",pet:"Un escargot a grimpé sur mon chapeau !",lost:"Où est ma petite boîte à trèfles ? Ah, la voilà !",done:"Parfait, le panier est rangé."},
+ reindeer:{fault:"*Reniflements ! Un grelot s’est emmêlé dans le fil.*",parcel:"un panier de carottes",caller:"l’écurie du Pôle Nord",guest:"Un lutin apporte du foin moelleux !",pet:"Un petit renne secoue joyeusement ses clochettes !",lost:"Un grelot est tombé près de la mangeoire.",done:"Le panier de carottes est bien posé."},
+ generic:{fault:"Oh, mon fil s'est coincé près de la table !",parcel:"un colis de bricolage",caller:"un ami de mon univers",guest:"Un ami vient frapper à la porte !",pet:"Un petit animal joue près de la table !",lost:"Où ai-je posé mon crayon ? Ah, le voilà !",done:"Voilà, tout est bien rangé."}
+};
+function scenes(c){const w=world[c?.id]||world.generic;return [
+ {type:"glitch",icon:"📡",label:"Un souci de connexion",steps:[
+  {line:"Allô ? Je t'entends mal… "+w.fault, label:"Connexion capricieuse",pose:.28,fx:"crackle"},
+  {label:"Un petit bricolage…",fx:"repair",phase:"glitch",pose:-.7,ms:3300},
+  {line:"Allô ? Ça revient ! Tu m'entends ?",label:"Image rétablie",fx:"reconnect",pose:0,ack:true,ms:3400},
+  {line:"Parfait, me revoilà !",label:"De retour",pose:0,ms:2100}
+ ]},
+ {type:"parcel",icon:"📦",label:"Un colis arrive",steps:[
+  {line:"Oh, on frappe ! Un instant.",label:"On frappe à la porte",fx:"knock",pose:.55},
+  {line:"Ah, c'est "+w.parcel+" ! Merci beaucoup.",label:"Livraison",fx:"rustle",pose:.7},
+  {line:w.done,label:"Paquet rangé",fx:"rustle",pose:-.4},
+  {line:"Voilà, je suis de retour !",label:"De retour",pose:0,ms:2200}
+ ]},
+ {type:"call",icon:"☎️",label:"Un autre appel",steps:[
+  {label:"Ça sonne…",fx:"ring",pose:-.65,ms:1300},
+  {line:"Oh, c'est "+w.caller+" ! Une seconde.",label:"Un autre personnage appelle",pose:-.65},
+  {line:"Allô ? Oui, je suis déjà en conversation. Je rappelle après !",label:"Un bref échange",fx:"click",pose:-.7},
+  {line:"Désolé pour l'interruption !",label:"De retour",pose:0}
+ ]},
+ {type:"visitor",icon:"🚪",label:"Une visite surprise",steps:[
+  {label:"On frappe…",fx:"knock",pose:.6,ms:1300},
+  {line:w.guest,label:"Une visite surprise",pose:.7},
+  {line:"Merci ! Je m'en occupe dans un instant.",label:"Un petit échange",fx:"rustle",pose:.5},
+  {line:"Allez, je reviens !",label:"De retour",pose:0,ms:2100}
+ ]},
+ {type:"pet",icon:"🐾",label:"Un petit coquin",steps:[
+  {line:w.pet,label:"Un petit coquin",fx:"pet",pose:-.6},
+  {line:"Hop là ! Doucement, s'il te plaît !",label:"Ça gigote hors champ",fx:"rustle",pose:.55},
+  {line:"Ha ha ! Quelle aventure !",label:"De retour",pose:0,ms:2500}
+ ]},
+ {type:"search",icon:"🔎",label:"Un objet égaré",steps:[
+  {line:"Tiens, j'ai posé quelque chose juste ici…",label:"Une petite recherche",fx:"rustle",pose:.6},
+  {line:w.lost,label:"Objet retrouvé",fx:"click",pose:-.4},
+  {line:"Ah, ça y est !",label:"De retour",pose:0,ms:2100}
+ ]}
+]}
+function next(c,used=[],random=Math.random){
+ const pool=scenes(c),last=used.at(-1),unused=pool.filter(x=>!used.includes(x.type)),choices=unused.length?unused:pool.filter(x=>x.type!==last);
+ // Commencer par une scène parlée et familière, puis varier sans répétition avant d'épuiser le lot.
+ if(!used.length)return c?.id==="santa"?pool[0]:choices[Math.floor(random()*choices.length)];
+ return choices[Math.min(choices.length-1,Math.floor(random()*choices.length))];
+}
+function duration(step,rate=1){return step.ms||Math.max(1900,Math.min(7000,Math.round((step.line||"").length*75/Math.max(.7,rate)+700)))}
+// Bruitages WebAudio originaux, faibles et stoppables ; aucun fichier distant.
+function sound(ctx,fx){
+ const sources=[],nodes=[];let stopped=false;
+ function env(g,t,end,volume){g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(volume,t+.018);g.gain.exponentialRampToValueAtTime(.0001,end)}
+ function osc(from,to,t,d,vol,type="triangle"){
+  const o=ctx.createOscillator(),g=ctx.createGain();sources.push(o);nodes.push(g);
+  o.type=type;o.frequency.setValueAtTime(from,t);o.frequency.exponentialRampToValueAtTime(to,t+d);env(g,t,t+d,vol);o.connect(g);g.connect(ctx.destination);o.start(t);o.stop(t+d);
+ }
+ function noise(t,d,vol,f){
+  const count=Math.floor(ctx.sampleRate*d),buf=ctx.createBuffer(1,count,ctx.sampleRate),arr=buf.getChannelData(0);
+  for(let i=0;i<count;i++)arr[i]=(Math.random()*2-1)*(.65+.35*Math.sin(i/161));
+  const o=ctx.createBufferSource(),g=ctx.createGain(),filter=ctx.createBiquadFilter();sources.push(o);nodes.push(g,filter);o.buffer=buf;filter.type="bandpass";filter.frequency.value=f;filter.Q.value=.75;env(g,t,t+d,vol);o.connect(filter);filter.connect(g);g.connect(ctx.destination);o.start(t);o.stop(t+d);
+ }
+ try{if(ctx&&ctx.state!=="closed"){
+  const t=ctx.currentTime+.01;
+  if(fx==="crackle"){noise(t,.15,.035,1500);noise(t+.24,.17,.025,1800)}
+  if(fx==="repair"){noise(t,.55,.04,850);for(let i=0;i<5;i++){osc(220+50*i,90,t+.48+i*.34,.09,.037);noise(t+.52+i*.34,.085,.025,1600)}noise(t+2.35,.35,.024,1800)}
+  if(fx==="reconnect"){osc(480,760,t,.14,.035,"sine");osc(760,950,t+.17,.13,.025,"sine")}
+  if(fx==="knock"){for(let i=0;i<3;i++)osc(120,58,t+i*.24,.12,.065)}
+  if(fx==="rustle"){noise(t,.57,.035,720);noise(t+.7,.35,.03,1100)}
+  if(fx==="ring"){for(let i=0;i<3;i++){osc(640,640,t+i*.33,.12,.045,"sine");osc(870,870,t+i*.33+.14,.12,.03,"sine")}}
+  if(fx==="pet"){osc(470,250,t,.34,.04,"triangle");osc(550,340,t+.42,.29,.035,"triangle")}
+  if(fx==="click"){osc(330,120,t,.08,.037)}
+ }}catch(e){}
+ return {stop(){if(stopped)return;stopped=true;for(const o of sources){try{o.stop()}catch(e){}try{o.disconnect()}catch(e){}}for(const n of nodes)try{n.disconnect()}catch(e){}}};
+}
+root.MerveillesScenes={next,scenes,duration,sound};
+})(window);
+
+</script><script>
+/* Mémoire privée de réponses autonomes, bornée, sans appel réseau.
+   Aucune ressemblance lexicale approximative : seuls les équivalents de formulation
+   sûrs (accents, ponctuation, politesse, formulations de demande) sont normalisés. */
+(function(root){
+"use strict";
+const KEY="merveilles-response-cache-v1",MAX=350,MAX_VARIANTS=3;
+let rows=null,persistent=true,revision=0;
+const normalize=s=>String(s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/œ/g,"oe").replace(/[^a-z0-9]+/g," ").trim().replace(/\s+/g," ");
+function canonical(text){
+ const raw=String(text||"").trim();if(raw.length>210||/\?\s*[^?\s]|https?:|@|\d{3,}/i.test(raw))return null;
+ let t=normalize(raw);
+ t=t.replace(/^(?:bonjour|coucou|salut|bonsoir) /,"").replace(/ (?:s il te plait|s il vous plait|stp|svp|merci)$/,"");
+ t=t.replace(/^(?:peux tu|pourrais tu|tu peux|veux tu) (?:me )?(raconter|inventer|expliquer|dire) /,(_,v)=>({raconter:"raconte",inventer:"invente",expliquer:"explique",dire:"dis"}[v])+" ");
+ t=t.replace(/^(raconte|invente|explique|dis) moi /,"$1 ").replace(/^qu est ce que /,"c est quoi ").replace(/^qu est ce qu /,"c est quoi ");
+ if(t.length<12||/\b(?:je|j|moi|me|mon|ma|mes|maman|papa|prenom|famille|adresse|secret|telephone|ecole|photo|ici|maintenant|aujourd hui|demain|hier|ce matin|ce soir|actuellement|cette annee|cette semaine|combien de jours|combien de temps|la suite|encore|autre|precedent|precedente|meme|celui|celle|ceci|cela|ca|lui|elle|elles|il|ils|tes|ton|ta|souviens|rappele|recommence|continue|pas|jamais|sans|sauf|mais)\b/.test(t))return null;
+ const story=/^(?:raconte|invente) (?:une|un) (?:petit |petite |court |courte )?(?:histoire|conte|poeme|devinette) (?:de |d |sur |avec |a propos de ).{3,}$/;
+ const fact=/^(?:pourquoi|comment|c est quoi|que veut dire|quel est|quelle est|quels sont|quelles sont|combien|explique) (?:.{4,})$/;
+ // Les questions sans sujet explicite, suivis ambigus et demandes personnelles ne sont pas mémorisés.
+ if(!story.test(t)&&!fact.test(t))return null;
+ if(root.MerveillesAI?.guard?.(raw))return null;
+ return t;
+}
+function profile(c){
+ let a=2166136261,b=0x9e3779b9;const s=JSON.stringify([c.id,c.name,c.place,c.personality,c.world,c.memory]);
+ for(let i=0;i<s.length;i++){a=Math.imul(a^s.charCodeAt(i),16777619);b=Math.imul(b^s.charCodeAt(i),2246822519)}
+ return (a>>>0).toString(36)+"-"+(b>>>0).toString(36);
+}
+function load(){
+ if(rows)return rows;
+ try{const parsed=JSON.parse(root.localStorage.getItem(KEY)||"[]");rows=Array.isArray(parsed)?parsed.filter(r=>r&&typeof r.id==="string"&&typeof r.p==="string"&&typeof r.q==="string"&&Array.isArray(r.answers)&&r.answers.every(a=>typeof a==="string"&&a.length<=600)).slice(0,MAX):[]}
+ catch(e){rows=[];persistent=false}return rows;
+}
+function prune(){
+ rows.sort((a,b)=>(b.used||0)-(a.used||0));rows=rows.slice(0,MAX);
+}
+function save(){try{root.localStorage.setItem(KEY,JSON.stringify(rows));persistent=true}catch(e){persistent=false}}
+function good(answer){
+ if(typeof answer!=="string"||answer.trim().length<12||answer.length>600)return false;
+ if(!root.MerveillesAI?.safeAnswer?.(answer))return false;
+ const a=normalize(answer);
+ if(/^(?:je ne sais pas|je n ai pas compris|je suis desole|je suis desolee|je ne peux pas|desole|desolee|je ne comprends pas)\b/.test(a))return false;
+ if(!/[.!?…][\s\p{Extended_Pictographic}\uFE0F]*$/u.test(answer.trim()))return false;
+ return !/\b(?:comme tu m as|tu m as dit|tu m as raconte|tu m as demande|ton prenom|ton adresse|ton ecole|ta maman|ton papa|chez toi|tu habites|ton anniversaire|ma cherie|mon cheri|ton secret)\b/.test(a);
+}
+function lookup(c,text){
+ const q=canonical(text);if(!q)return null;
+ const r=load().find(v=>v.id===c.id&&v.p===profile(c)&&v.q===q);if(!r)return null;
+ const options=r.answers.filter(good);if(!options.length)return null;
+ const last=r.last;const alternatives=options.filter(a=>a!==last);const bag=alternatives.length?alternatives:options;
+ const answer=bag[Math.floor(Math.random()*bag.length)];r.last=answer;r.used=Date.now();save();return {text:answer,kind:"cached"};
+}
+function remember(c,text,result,expectedRevision=revision){
+ if(expectedRevision!==revision||result?.kind!=="ai"||!good(result.text))return false;
+ const q=canonical(text);if(!q)return false;
+ const p=profile(c),list=load();let r=list.find(v=>v.id===c.id&&v.p===p&&v.q===q);
+ if(!r){r={id:c.id,p,q,answers:[],used:0};list.push(r)}
+ if(!r.answers.includes(result.text)){r.answers.unshift(result.text);r.answers=r.answers.slice(0,MAX_VARIANTS)}
+ r.used=Date.now();r.last=result.text;prune();save();return true;
+}
+function clear(id){
+ load();revision++;rows=id?rows.filter(r=>r.id!==id):[];
+ if(!id){try{root.localStorage.removeItem(KEY);persistent=true}catch(e){persistent=false}}else save();
+}
+function stats(){return {questions:load().length,answers:rows.reduce((n,r)=>n+r.answers.length,0),persistent}}
+root.MerveillesCache={canonical,lookup,remember,clear,stats,get revision(){return revision}};
 })(window);
 
 </script><script>
@@ -1030,7 +1382,7 @@ function eventFor(c){const season={jack:"Mister Jack décore ses lanternes et pr
 function timeLabel(t){const d=new Date(t);return d.toDateString()===new Date().toDateString()?d.toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"}):d.toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit"})}
 function lastMessage(c){return chat(c.id).at(-1)}
 const nav=[["chat","◉","Messages"],["characters","♧","Personnages"],["world","✧","Univers"],["calls","☎","Appels"],["settings","⚙","Réglages"]];
-function renderNav(){for(const id of ["rail","mobileNav"]){$(id).innerHTML=nav.map(([v,i,t])=>'<button data-tab="'+v+'" class="'+(v===tab?"active":"")+'"><span>'+i+'</span><span>'+t+'</span></button>').join("")+(id==="rail"?'<div class="spacer"></div><div class="version">V3.0</div>':"");$(id).querySelectorAll("button").forEach(b=>b.onclick=()=>navigate(b.dataset.tab))}
+function renderNav(){for(const id of ["rail","mobileNav"]){$(id).innerHTML=nav.map(([v,i,t])=>'<button data-tab="'+v+'" class="'+(v===tab?"active":"")+'"><span>'+i+'</span><span>'+t+'</span></button>').join("")+(id==="rail"?'<div class="spacer"></div><div class="version">V3.1</div>':"");$(id).querySelectorAll("button").forEach(b=>b.onclick=()=>navigate(b.dataset.tab))}
 }
 function renderContacts(){const q=$("search").value.trim().toLowerCase();const cs=state.contacts.filter(c=>(c.name+" "+c.place).toLowerCase().includes(q)).sort((a,b)=>(lastMessage(b)?.at||0)-(lastMessage(a)?.at||0));$("contacts").innerHTML=cs.map(c=>{const m=lastMessage(c);return '<button class="contact '+(selected===c.id&&tab==="chat"?"selected":"")+'" data-contact="'+E(c.id)+'">'+avatar(c)+'<div class="contact-main"><strong>'+E(c.name)+'</strong><span class="preview">'+E(pending[c.id]?"Écrit une réponse…":(m?(m.role==="user"?"Vous : ":"")+(m.text||"Photo"):"Commencer une discussion"))+'</span></div><span class="stamp">'+(m?timeLabel(m.at):"")+'</span></button>'}).join("")||'<div class="empty">Aucun personnage trouvé.</div>';$("contacts").querySelectorAll("button").forEach(b=>b.onclick=()=>openChat(b.dataset.contact))}
 function renderEngine(){const label=state.settings.mode==="demo"?"Simulation":state.settings.hybrid!==false?"IA hybride":ready?"IA CPU prête":"IA CPU · à charger";$("engineLabel").textContent=label;$("engine").classList.toggle("ready",state.settings.mode==="local"&&ready)}
@@ -1046,7 +1398,7 @@ $("messageInput").value=drafts[c.id]||"";$("messageInput").oninput=()=>drafts[c.
 $("messageInput").onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}}
 $("compose").onsubmit=e=>{e.preventDefault();send()};$("attach").onclick=()=>$("attachFile").click();$("attachFile").onchange=async e=>{try{const f=e.target.files[0];if(!f)return;attachments[c.id]=await imageFile(f,720);if(selected===c.id&&tab==="chat")renderAttachment()}catch(e){toast(e.message)}};
 $("main").querySelectorAll("[data-suggest]").forEach(b=>b.onclick=()=>{$("messageInput").value=b.dataset.suggest;drafts[c.id]=b.dataset.suggest;$("messageInput").focus()});renderMessages();renderAttachment();renderError()}
-function renderMessages(){const el=$("messages"),c=contact(selected);if(!el||!c)return;const ms=chat(c.id);el.innerHTML='<div class="date">Conversation privée sur cet appareil</div><div class="intro">'+avatar(c,"big")+'<h3>'+E(c.name)+'</h3>'+E(c.place||"Personnage imaginaire")+'</div>'+ms.map(m=>'<div class="msgrow '+(m.role==="user"?"me":"")+'">'+(m.role!=="user"?avatar(c,"small"):"")+'<div style="min-width:0"><div class="bubble">'+(m.image?'<img alt="Photo jointe, conservée localement" src="'+E(m.image)+'">':"")+E(m.text)+'</div><div class="msgmeta">'+timeLabel(m.at)+(m.role==="assistant"?' · '+(m.kind==="programmed"?"Réponse rapide":m.kind==="ai"?"IA locale":m.kind==="safety"?"Réponse de sécurité":m.kind==="intro"?"Accueil":"Simulation")+' <button class="speak" data-speak="'+E(m.id)+'" aria-label="Lire le message" title="Lire le message">▶</button>':"")+'</div></div></div>').join("")+(pending[c.id]?'<div class="msgrow">'+avatar(c,"small")+''+thinkingBubble(c.id)+'</div>':"");el.querySelectorAll("[data-speak]").forEach(b=>b.onclick=()=>speak(ms.find(m=>m.id===b.dataset.speak)?.text,c));el.scrollTop=el.scrollHeight;if($("send"))$("send").disabled=!!pending[c.id]}
+function renderMessages(){const el=$("messages"),c=contact(selected);if(!el||!c)return;const ms=chat(c.id);el.innerHTML='<div class="date">Conversation privée sur cet appareil</div><div class="intro">'+avatar(c,"big")+'<h3>'+E(c.name)+'</h3>'+E(c.place||"Personnage imaginaire")+'</div>'+ms.map(m=>'<div class="msgrow '+(m.role==="user"?"me":"")+'">'+(m.role!=="user"?avatar(c,"small"):"")+'<div style="min-width:0"><div class="bubble">'+(m.image?'<img alt="Photo jointe, conservée localement" src="'+E(m.image)+'">':"")+E(m.text)+'</div><div class="msgmeta">'+timeLabel(m.at)+(m.role==="assistant"?' · '+(m.kind==="cached"?"Mémoire locale":m.kind==="programmed"?"Réponse rapide":m.kind==="ai"?"IA locale":m.kind==="safety"?"Réponse de sécurité":m.kind==="intro"?"Accueil":"Simulation")+' <button class="speak" data-speak="'+E(m.id)+'" aria-label="Lire le message" title="Lire le message">▶</button>':"")+'</div></div></div>').join("")+(pending[c.id]?'<div class="msgrow">'+avatar(c,"small")+''+thinkingBubble(c.id)+'</div>':"");el.querySelectorAll("[data-speak]").forEach(b=>b.onclick=()=>speak(ms.find(m=>m.id===b.dataset.speak)?.text,c));el.scrollTop=el.scrollHeight;if($("send"))$("send").disabled=!!pending[c.id]}
 function renderAttachment(){const el=$("attached");if(!el)return;const img=attachments[selected];el.innerHTML=img?'<div class="attachment"><img alt="" src="'+img+'"><span class="caption">Photo conservée localement (non analysée par l’IA).</span><button id="removeAttach">✕</button></div>':"";if($("removeAttach"))$("removeAttach").onclick=()=>{delete attachments[selected];renderAttachment()}}
 function renderError(){const el=$("sendError");if(!el)return;el.innerHTML=errors[selected]?'<div class="error">'+E(errors[selected])+' <button class="secondary" id="retry">Réessayer</button></div>':"";if($("retry"))$("retry").onclick=()=>generate(selected)}
 async function imageFile(f,max){if(!["image/jpeg","image/png","image/webp"].includes(f.type)||f.size>12*1024*1024)throw Error("Choisis une image JPEG, PNG ou WebP de moins de 12 Mo.");const url=URL.createObjectURL(f);try{const img=new Image();img.src=url;await img.decode();const scale=Math.min(1,max/Math.max(img.width,img.height)),canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height);return canvas.toDataURL("image/jpeg",.74)}finally{URL.revokeObjectURL(url)}}
@@ -1126,21 +1478,25 @@ async function routeReply(c,text,history,onThinking){
  if(state.settings.hybrid!==false){
   const known=window.MerveillesHybrid.match(c,text);
   if(known)return known;
+  if(state.settings.learnReplies!==false){const saved=window.MerveillesCache.lookup(c,text);if(saved)return saved}
  }
  if(!window.MerveillesAI)throw Error("Moteur IA indisponible.");
+ const memory=window.MerveillesCache,canLearn=state.settings.learnReplies!==false&&!!memory.canonical(text),revision=memory.revision;
  onThinking?.();
- const result=await window.MerveillesAI.generate(c,text,history,eventFor(c));
+ // Une demande autonome destinée à être réutilisée ne dépend pas d'une ancienne conversation.
+ const result=await window.MerveillesAI.generate(c,text,canLearn?[]:history,canLearn?"":eventFor(c));
  ready=window.MerveillesAI.snapshot().ready;
+ if(canLearn&&state.settings.learnReplies!==false){memory.remember(c,text,result,revision);updateCacheStatus()}
  return result;
 }
 async function generate(id){
  const c=contact(id),ms=chat(id);if(!c||pending[id])return;const last=ms.at(-1);if(last?.role!=="user")return;
  pending[id]=true;delete errors[id];refreshChat(id);
- let timer=null,second=null;
+ let timer=null,historyScenes=[];
  const startScenes=()=>{
   if(state.settings.waitScenes===false)return;
-  timer=setTimeout(()=>{if(!pending[id])return;pendingScenes[id]=window.MerveillesHybrid.event(c);refreshChat(id)},3200);
-  second=setTimeout(()=>{if(!pending[id])return;pendingScenes[id]=window.MerveillesHybrid.event(c,pendingScenes[id]?.type);refreshChat(id)},18500);
+  const next=()=>{if(!pending[id])return;const scene=window.MerveillesScenes.next(c,historyScenes);if(historyScenes.length>=6)historyScenes=historyScenes.slice(-1);historyScenes.push(scene.type);pendingScenes[id]=scene;refreshChat(id);timer=setTimeout(next,6400)};
+  timer=setTimeout(next,1100);
  };
  try{
   const result=await routeReply(c,last.text,ms.slice(0,-1),startScenes);
@@ -1148,7 +1504,7 @@ async function generate(id){
   chat(id).push({id:uid(),role:"assistant",text:result.text,at:now(),kind:result.kind});save();
   if(state.settings.autoRead&&selected===id&&tab==="chat")speak(result.text,c);
  }catch(e){errors[id]=String(e.message||e)+" Aucun dialogue simulé n’a été substitué."}
- finally{clearTimeout(timer);clearTimeout(second);delete pendingScenes[id];delete pending[id];refreshChat(id)}
+ finally{clearTimeout(timer);delete pendingScenes[id];delete pending[id];refreshChat(id)}
 }
 async function replyForCall(c,text,hooks={}){
  return routeReply(c,text,chat(c.id),state.settings.waitScenes===false?undefined:hooks.onThinking)
@@ -1262,14 +1618,18 @@ if(typeof window.addEventListener==="function")window.addEventListener("message"
 function settingsStatus(){let el=$("connectionStatus");if(el)el.textContent=!hosted?"Version GitHub Pages : IA sur le processeur du téléphone ou simulation.":ready?"Moteur joignable, modèle "+state.settings.model+" disponible.":"Modèle non confirmé. Ouvre Ollama, télécharge le modèle et lance le test."}
 async function checkConnection(showToast=false){if(!hosted){ready=!!window.MerveillesAI?.snapshot().ready;renderEngine();settingsStatus();return ready}try{const r=await fetch("/api/local/status",{cache:"no-store",headers:{"X-Merveilles":"1"}});const data=await r.json();if(!r.ok)throw Error(data.error||"Moteur non disponible");available=data.models||[];ready=available.includes(state.settings.model);if(showToast)toast(ready?"Modèle local disponible.":"Modèle absent. Installe "+state.settings.model+".")}catch(e){ready=false;if(showToast)toast("Moteur local indisponible : "+e.message)}renderEngine();settingsStatus();return ready}
 function renderSettings(){
- $("main").innerHTML='<div class="page"><h1>Réglages</h1><p class="lead">Merveilles V3.0 · IA hybride</p><div class="card"><h3>Installation et fonctionnement</h3><p>Application web installable. Simulation hors ligne ; IA locale après préparation du modèle. Aucune clé API.</p><div class="actions"><button class="primary" id="installFromSettings">Installer sur cet appareil</button></div><div class="statusline" id="connectionStatus" role="status"></div><p>Tu peux choisir des réponses préparées ou un véritable modèle neuronal sur ton smartphone.</p></div><div class="card"><h3>Intelligence artificielle sur le téléphone</h3><label class="toggle"><input type="checkbox" id="hybridMode" '+(state.settings.hybrid!==false?"checked":"")+'> Réponses rapides avant le réseau neuronal</label><label class="toggle"><input type="checkbox" id="waitScenes" '+(state.settings.waitScenes!==false?"checked":"")+'> Événements pendant les réponses longues</label><p class="caption">Les questions courantes sont traitées par la bibliothèque. Les demandes originales déclenchent le modèle local.</p><p>Qwen2.5 0.5B · CPU · environ 429 Mo pour le modèle, plus le moteur. Utilise le Wi-Fi et laisse la page ouverte. Prévois au moins 1 à 2 Go de stockage disponible.</p><div class="actions"><button type="button" class="primary" id="aiDownload">Télécharger et activer l’IA</button><button type="button" class="secondary" id="aiDemo">Mode démonstration</button></div><progress id="aiProgress" max="100" value="0" style="width:100%" hidden></progress><p id="aiStatus" class="statusline" role="status" aria-live="polite"></p><p class="caption">Modèle expérimental, conçu pour une utilisation familiale accompagnée. Les filtres ne garantissent pas des réponses toujours adaptées aux enfants. Le premier téléchargement utilise Internet ; aucun message n’est envoyé au moteur distant. Ne supprime pas les données du site.</p></div><div class="card"><h3>Voix</h3><p>Chaque personnage a sa propre voix. Pour écouter ou ajuster sa hauteur, son rythme et sa voix française locale, ouvre Personnages → Modifier.</p><label class="toggle"><input type="checkbox" id="read" '+(state.settings.autoRead?"checked":"")+'> Lire automatiquement les nouvelles réponses (voix française locale, si disponible)</label></div><div class="card"><h3>Historique et confidentialité</h3><p>Les profils, conversations et photos sont stockés sur cet appareil. Ils ne sont pas chiffrés. Ils ne sont pas publiés sur GitHub.</p><p id="stats"></p><div class="actions"><button class="secondary" id="export">Exporter mes données JSON</button><button class="danger" id="reset">Réinitialiser les données</button></div></div></div>';
+ $("main").innerHTML='<div class="page"><h1>Réglages</h1><p class="lead">Merveilles V3.1 · IA hybride</p><div class="card"><h3>Installation et fonctionnement</h3><p>Application web installable. Simulation hors ligne ; IA locale après préparation du modèle. Aucune clé API.</p><div class="actions"><button class="primary" id="installFromSettings">Installer sur cet appareil</button></div><div class="statusline" id="connectionStatus" role="status"></div><p>Tu peux choisir des réponses préparées ou un véritable modèle neuronal sur ton smartphone.</p></div><div class="card"><h3>Intelligence artificielle sur le téléphone</h3><label class="toggle"><input type="checkbox" id="hybridMode" '+(state.settings.hybrid!==false?"checked":"")+'> Réponses rapides avant le réseau neuronal</label><label class="toggle"><input type="checkbox" id="waitScenes" '+(state.settings.waitScenes!==false?"checked":"")+'> Événements pendant les réponses longues</label><label class="toggle"><input type="checkbox" id="learnReplies" '+(state.settings.learnReplies!==false?"checked":"")+'> Mémoriser les réponses neuronales réutilisables</label><p class="caption" id="cacheStatus" role="status"></p><button class="secondary" type="button" id="clearReplyCache">Effacer la mémoire des réponses</button><p class="caption">Les questions courantes sont traitées par la bibliothèque puis la mémoire locale. Les demandes originales déclenchent le modèle local.</p><p>Qwen2.5 0.5B · CPU · environ 429 Mo pour le modèle, plus le moteur. Utilise le Wi-Fi et laisse la page ouverte. Prévois au moins 1 à 2 Go de stockage disponible.</p><div class="actions"><button type="button" class="primary" id="aiDownload">Télécharger et activer l’IA</button><button type="button" class="secondary" id="aiDemo">Mode démonstration</button></div><progress id="aiProgress" max="100" value="0" style="width:100%" hidden></progress><p id="aiStatus" class="statusline" role="status" aria-live="polite"></p><p class="caption">Modèle expérimental, conçu pour une utilisation familiale accompagnée. Les filtres ne garantissent pas des réponses toujours adaptées aux enfants. Le premier téléchargement utilise Internet ; aucun message n’est envoyé au moteur distant. Ne supprime pas les données du site.</p></div><div class="card"><h3>Voix</h3><p>Chaque personnage a sa propre voix. Pour écouter ou ajuster sa hauteur, son rythme et sa voix française locale, ouvre Personnages → Modifier.</p><label class="toggle"><input type="checkbox" id="read" '+(state.settings.autoRead?"checked":"")+'> Lire automatiquement les nouvelles réponses (voix française locale, si disponible)</label></div><div class="card"><h3>Historique et confidentialité</h3><p>Les profils, conversations et photos sont stockés sur cet appareil. Ils ne sont pas chiffrés. Ils ne sont pas publiés sur GitHub.</p><p id="stats"></p><div class="actions"><button class="secondary" id="export">Exporter mes données JSON</button><button class="danger" id="reset">Réinitialiser les données</button></div></div></div>';
  $("installFromSettings").onclick=()=>window.MerveillesPWA?window.MerveillesPWA.showInstall():toast("Ouvre le site avec Chrome sur HTTPS.");
  $("read").onchange=e=>{state.settings.autoRead=e.target.checked;save()};
- $("hybridMode").onchange=e=>{state.settings.hybrid=e.target.checked;save();renderEngine();updateAIStatus()};$("waitScenes").onchange=e=>{state.settings.waitScenes=e.target.checked;save()};$("aiDownload").onclick=activateMobileAI;$("aiDemo").onclick=()=>{state.settings.mode="demo";save();renderEngine();updateAIStatus()};updateAIStatus();
+ $("learnReplies").onchange=e=>{state.settings.learnReplies=e.target.checked;save();updateCacheStatus()};$("clearReplyCache").onclick=()=>{if(confirm("Effacer les réponses apprises, sans effacer les conversations ?")){window.MerveillesCache.clear();updateCacheStatus()}};updateCacheStatus();$("hybridMode").onchange=e=>{state.settings.hybrid=e.target.checked;save();renderEngine();updateAIStatus()};$("waitScenes").onchange=e=>{state.settings.waitScenes=e.target.checked;save()};$("aiDownload").onclick=activateMobileAI;$("aiDemo").onclick=()=>{state.settings.mode="demo";save();renderEngine();updateAIStatus()};updateAIStatus();
  $("stats").textContent=state.contacts.length+" personnages · "+Object.values(state.chats).reduce((a,v)=>a+v.length,0)+" messages · "+(storageOK?"stockage local actif":"stockage non confirmé");
  $("export").onclick=()=>download("merveilles-sauvegarde.json",JSON.stringify(state,null,2));
- $("reset").onclick=()=>{if(Object.keys(pending).length)return toast("Attends la fin des réponses.");if(confirm("Effacer les personnalisations et les conversations de cet appareil ?")){state=fresh();drafts={};attachments={};errors={};selected=state.contacts[0].id;save();render();checkConnection()}};
+ $("reset").onclick=()=>{if(Object.keys(pending).length)return toast("Attends la fin des réponses.");if(confirm("Effacer les personnalisations et les conversations de cet appareil ?")){window.MerveillesCache.clear();state=fresh();drafts={};attachments={};errors={};selected=state.contacts[0].id;save();render();checkConnection()}};
  settingsStatus()
+}
+function updateCacheStatus(){
+ const el=$("cacheStatus");if(!el)return;const s=window.MerveillesCache.stats();
+ el.textContent=s.questions+" questions · "+s.answers+" réponses en mémoire"+(s.persistent?" sur cet appareil.":" (stockage persistant indisponible).")+(state.settings.learnReplies===false?" Réutilisation désactivée.":"");
 }
 function updateAIStatus(){
  const s=window.MerveillesAI?.snapshot()||{state:"idle",progress:0,detail:"",ready:false};
@@ -1288,7 +1648,7 @@ async function activateMobileAI(){
 }
 window.MerveillesAI?.subscribe(updateAIStatus);
 function download(name,data){const url=URL.createObjectURL(new Blob([data],{type:"application/json"})),a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
-function editCharacter(id){rememberDraft();const original=contact(id),c=original||{id:uid(),name:"",emoji:"✨",photo:"",color:"#e5d6ef",place:"",personality:"",world:"",memory:"",greeting:"Coucou ! Heureux de faire ta connaissance.",prompt:"Raconte-moi ta journée.",pitch:1};profilePhoto=c.photo||"";$("modal").hidden=false;$("modalContent").innerHTML='<div class="modal-top"><h2>'+(original?"Profil et mémoire":"Créer un personnage")+'</h2><button class="icon-btn" id="closeModal" aria-label="Fermer">×</button></div><form id="profileForm"><div class="photo-preview"><div id="profileAvatar">'+avatar(c,"big")+'</div><div><label class="caption">Photo personnalisée</label><input id="profileFile" type="file" accept="image/jpeg,image/png,image/webp"><button type="button" class="secondary" id="clearPhoto">Utiliser l’emoji</button></div></div><div class="field"><label>Nom du personnage</label><input id="pName" required maxlength="45" value="'+E(c.name)+'"></div><div class="field"><label>Emoji</label><input id="pEmoji" maxlength="10" value="'+E(c.emoji)+'"></div><div class="field"><label>Lieu / univers</label><input id="pPlace" maxlength="75" value="'+E(c.place)+'" placeholder="Ex. forêt enchantée"></div><div class="field"><label>Personnalité</label><textarea id="pPersonality" maxlength="900" required placeholder="Caractère, style de langage…">'+E(c.personality)+'</textarea></div><div class="field"><label>Histoire et connaissances</label><textarea id="pWorld" maxlength="1200" placeholder="Ce qu’il connaît de son monde…">'+E(c.world)+'</textarea></div><div class="field"><label>Souvenirs permanents</label><textarea id="pMemory" maxlength="1200" placeholder="Notes fictives ou non sensibles à retenir…">'+E(c.memory)+'</textarea><small>Ces notes sont transmises au modèle local avec les messages récents et d’anciens messages pertinents.</small></div><div class="field"><label>Premier message</label><textarea id="pGreeting" maxlength="500">'+E(c.greeting)+'</textarea></div>'+voiceEditorHTML(c)+'<div class="actions"><button class="primary" type="submit">Enregistrer</button>'+(original?'<button class="secondary" type="button" id="clearHistory">Effacer les messages</button><button class="danger" type="button" id="deleteChar">Supprimer</button>':"")+'</div></form>';bindVoiceEditor(c);$("closeModal").onclick=closeModal;$("profileFile").onchange=async e=>{try{const f=e.target.files[0];if(!f)return;profilePhoto=await imageFile(f,240);$("profileAvatar").innerHTML=avatar({...c,photo:profilePhoto},"big")}catch(e){toast(e.message)}};$("clearPhoto").onclick=()=>{profilePhoto="";$("profileAvatar").innerHTML=avatar({...c,photo:"",emoji:$("pEmoji").value},"big")};$("pEmoji").oninput=()=>{if(!profilePhoto)$("profileAvatar").innerHTML=avatar({...c,photo:"",emoji:$("pEmoji").value},"big")};$("profileForm").onsubmit=e=>{e.preventDefault();const p={...c,name:$("pName").value.trim(),emoji:$("pEmoji").value.trim()||"✨",place:$("pPlace").value.trim(),personality:$("pPersonality").value.trim(),world:$("pWorld").value.trim(),memory:$("pMemory").value.trim(),greeting:$("pGreeting").value.trim(),photo:profilePhoto,voiceSettings:readVoiceEditor()};if(!p.name||!p.personality)return toast("Renseigne un nom et une personnalité.");if(original)state.contacts[state.contacts.findIndex(x=>x.id===p.id)]=p;else{state.contacts.push(p);state.chats[p.id]=p.greeting?[{id:uid(),role:"assistant",text:p.greeting,at:now(),kind:"intro"}]:[]}save();closeModal();openChat(p.id)};if(original){$("clearHistory").onclick=()=>{if(pending[id])return toast("Attends la réponse en cours.");if(confirm("Effacer l'historique de "+c.name+" ?")){state.chats[id]=[];delete errors[id];save();closeModal();render()}};$("deleteChar").onclick=()=>{if(pending[id])return toast("Attends la réponse en cours.");if(confirm("Supprimer "+c.name+" et son historique ?")){state.contacts=state.contacts.filter(x=>x.id!==id);delete state.chats[id];delete drafts[id];delete attachments[id];delete errors[id];if(selected===id)selected=state.contacts[0]?.id||null;save();closeModal();navigate("characters")}}}}
+function editCharacter(id){rememberDraft();const original=contact(id),c=original||{id:uid(),name:"",emoji:"✨",photo:"",color:"#e5d6ef",place:"",personality:"",world:"",memory:"",greeting:"Coucou ! Heureux de faire ta connaissance.",prompt:"Raconte-moi ta journée.",pitch:1};profilePhoto=c.photo||"";$("modal").hidden=false;$("modalContent").innerHTML='<div class="modal-top"><h2>'+(original?"Profil et mémoire":"Créer un personnage")+'</h2><button class="icon-btn" id="closeModal" aria-label="Fermer">×</button></div><form id="profileForm"><div class="photo-preview"><div id="profileAvatar">'+avatar(c,"big")+'</div><div><label class="caption">Photo personnalisée</label><input id="profileFile" type="file" accept="image/jpeg,image/png,image/webp"><button type="button" class="secondary" id="clearPhoto">Utiliser l’emoji</button></div></div><div class="field"><label>Nom du personnage</label><input id="pName" required maxlength="45" value="'+E(c.name)+'"></div><div class="field"><label>Emoji</label><input id="pEmoji" maxlength="10" value="'+E(c.emoji)+'"></div><div class="field"><label>Lieu / univers</label><input id="pPlace" maxlength="75" value="'+E(c.place)+'" placeholder="Ex. forêt enchantée"></div><div class="field"><label>Personnalité</label><textarea id="pPersonality" maxlength="900" required placeholder="Caractère, style de langage…">'+E(c.personality)+'</textarea></div><div class="field"><label>Histoire et connaissances</label><textarea id="pWorld" maxlength="1200" placeholder="Ce qu’il connaît de son monde…">'+E(c.world)+'</textarea></div><div class="field"><label>Souvenirs permanents</label><textarea id="pMemory" maxlength="1200" placeholder="Notes fictives ou non sensibles à retenir…">'+E(c.memory)+'</textarea><small>Ces notes sont transmises au modèle local avec les messages récents et d’anciens messages pertinents.</small></div><div class="field"><label>Premier message</label><textarea id="pGreeting" maxlength="500">'+E(c.greeting)+'</textarea></div>'+voiceEditorHTML(c)+'<div class="actions"><button class="primary" type="submit">Enregistrer</button>'+(original?'<button class="secondary" type="button" id="clearHistory">Effacer les messages</button><button class="danger" type="button" id="deleteChar">Supprimer</button>':"")+'</div></form>';bindVoiceEditor(c);$("closeModal").onclick=closeModal;$("profileFile").onchange=async e=>{try{const f=e.target.files[0];if(!f)return;profilePhoto=await imageFile(f,240);$("profileAvatar").innerHTML=avatar({...c,photo:profilePhoto},"big")}catch(e){toast(e.message)}};$("clearPhoto").onclick=()=>{profilePhoto="";$("profileAvatar").innerHTML=avatar({...c,photo:"",emoji:$("pEmoji").value},"big")};$("pEmoji").oninput=()=>{if(!profilePhoto)$("profileAvatar").innerHTML=avatar({...c,photo:"",emoji:$("pEmoji").value},"big")};$("profileForm").onsubmit=e=>{e.preventDefault();const p={...c,name:$("pName").value.trim(),emoji:$("pEmoji").value.trim()||"✨",place:$("pPlace").value.trim(),personality:$("pPersonality").value.trim(),world:$("pWorld").value.trim(),memory:$("pMemory").value.trim(),greeting:$("pGreeting").value.trim(),photo:profilePhoto,voiceSettings:readVoiceEditor()};if(!p.name||!p.personality)return toast("Renseigne un nom et une personnalité.");if(original)state.contacts[state.contacts.findIndex(x=>x.id===p.id)]=p;else{state.contacts.push(p);state.chats[p.id]=p.greeting?[{id:uid(),role:"assistant",text:p.greeting,at:now(),kind:"intro"}]:[]}save();closeModal();openChat(p.id)};if(original){$("clearHistory").onclick=()=>{if(pending[id])return toast("Attends la réponse en cours.");if(confirm("Effacer l'historique de "+c.name+" ?")){window.MerveillesCache.clear(id);state.chats[id]=[];delete errors[id];save();closeModal();render()}};$("deleteChar").onclick=()=>{if(pending[id])return toast("Attends la réponse en cours.");if(confirm("Supprimer "+c.name+" et son historique ?")){window.MerveillesCache.clear(id);state.contacts=state.contacts.filter(x=>x.id!==id);delete state.chats[id];delete drafts[id];delete attachments[id];delete errors[id];if(selected===id)selected=state.contacts[0]?.id||null;save();closeModal();navigate("characters")}}}}
 function closeModal(){unbindVoiceEditor();$("modal").hidden=true;$("modalContent").innerHTML=""}
 $("modal").onclick=e=>{if(e.target===$("modal"))closeModal()};document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("modal").hidden)closeModal()});$("engine").onclick=()=>navigate("settings");$("newContact").onclick=()=>editCharacter();$("search").oninput=renderContacts;
 save();render();checkConnection();maybeNews();setInterval(()=>{if(!document.hidden)maybeNews()},60000);if(!storageOK)toast("Le stockage local est indisponible.");
