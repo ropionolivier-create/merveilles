@@ -1,6 +1,16 @@
-# Merveilles V3.1 — GitHub Pages et Android
+# Merveilles V3.2 — GitHub Pages et Android
 
 Messagerie familiale de fiction, installable comme application web (PWA). Ne nécessite ni clé API, ni compte pour fonctionner après publication.
+
+## Nouveauté V3.2 — Visages dégagés pendant les appels
+
+- Les dix appels directs réservent un petit bandeau au-dessus de la zone vidéo pour les événements et un espace sous l'image pour les sous-titres défilables. La notification, le bouton d'accusé de réception et la transcription ne se superposent plus au portrait.
+- Le retour de caméra personnelle se trouve près des boutons de raccrochage et de caméra. Les commandes de saisie momentanément désactivées sont compactées pendant la réflexion du modèle, puis reviennent automatiquement.
+- Le cadre conserve le haut de l'image ainsi que le visage et le cou des portraits intégrés, avec un recadrage inférieur limité seulement si nécessaire. Les photos personnalisées sont affichées en entier, avec des marges si nécessaire. La bouche, les yeux et les mouvements animés ne sont pas modifiés.
+- L'effet de brouillage reste volontairement sur l'image seulement pendant la scène de réparation. Les autres scènes gardent le visage dégagé. Le mode paysage répartit portrait et commandes dans deux colonnes lorsque l'écran est très bas.
+- Le modèle IA, la bibliothèque, la mémoire et l'historique restent inchangés. Aucun nouveau téléchargement neuronal nécessaire. Le standard classique séparé reste inchangé.
+
+Mise à jour : remplacer les fichiers du même dépôt GitHub Pages par le contenu de l'archive GitHub V3.2, puis rouvrir l'application sur le smartphone et accepter la mise à jour si elle est proposée. Conserver la même URL pour garder les données locales. Ne pas effacer les données du site. Les tests de structure, de cadrage calculé et de comportement simulé sont inclus dans les sources ; il reste à valider le rendu visuel sur le téléphone réel.
 
 ## Nouveauté V3.1 — Appels vivants et mémoire de réponses
 
@@ -90,7 +100,7 @@ Sources :
 ## 1. Publier sur GitHub Pages
 
 1. Crée un dépôt GitHub nommé par exemple `merveilles`. Avec la formule gratuite, utilise un dépôt public destiné exclusivement aux fichiers de l'application. Ne mets aucun historique, sauvegarde JSON, photo personnelle ou renseignement familial dans le dépôt.
-2. Décompresse **Merveilles-V3.1-GitHub.zip**.
+2. Décompresse **Merveilles-V3.2-GitHub.zip**.
 3. Dans le dépôt, utilise **Add file → Upload files**. Envoie **le contenu décompressé** à la racine du dépôt, en conservant le dossier `icons/` et le fichier caché `.nojekyll`. Ne téléverse pas le ZIP à la place du contenu. Valide les fichiers sur la branche `main`.
 4. Dans **Settings → Pages**, sous **Build and deployment**, sélectionne **Deploy from a branch**, puis `main` et `/(root)`, et enregistre.
 5. Attends que GitHub affiche l'URL de ton site. Exemple (adresse fictive à adapter) : `https://TON-PSEUDO.github.io/merveilles/`.
