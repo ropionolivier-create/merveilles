@@ -29,12 +29,16 @@
 
 .gc-transcript[hidden]{display:none!important}.gc-transcript{border-left:3px solid #b9a6f1;background:#201e31;border-radius:8px;padding:7px 10px;display:grid;gap:3px}.gc-transcript strong{color:#d2c3ff;font-size:11px}.gc-transcript #gcTranscriptText{font-size:15px;line-height:1.35;max-height:68px;overflow:auto;overflow-wrap:anywhere;white-space:pre-wrap}
 
+.gc-event[hidden]{display:none!important}.gc-event{position:absolute;z-index:3;top:31%;right:12px;width:min(78%,255px);display:flex;align-items:center;gap:11px;padding:12px 14px;border:1px solid #ffffff50;border-radius:18px;background:#262035e8;color:#fff;box-shadow:0 12px 30px #0004;backdrop-filter:blur(8px);animation:gc-event-enter .4s ease-out}.gc-event-icon{font-size:clamp(30px,8vw,42px);line-height:1.2;flex-shrink:0}.gc-event strong{display:block;font-size:13px;line-height:1.35}.gc-event small{display:block;font-size:10px;color:#d9cdeb;margin-top:3px}.gc-event[data-kind="call"] .gc-event-icon{animation:gc-event-ring .5s ease-in-out 4}.gc-event[data-kind="parcel"] .gc-event-icon{animation:gc-event-deliver .65s ease-out}.gc-event[data-kind="door"] .gc-event-icon{animation:gc-event-ring .6s ease-in-out 2}
+@keyframes gc-event-enter{from{opacity:0;transform:translateX(35px)}to{opacity:1;transform:translateX(0)}}@keyframes gc-event-ring{0%,100%{transform:rotate(0)}25%{transform:rotate(-12deg)}75%{transform:rotate(12deg)}}@keyframes gc-event-deliver{from{transform:translateY(-28px) rotate(10deg);opacity:.2}to{transform:translateY(0) rotate(0);opacity:1}}@media(prefers-reduced-motion:reduce){.gc-event,.gc-event-icon{animation:none!important}}
+
 .brand-icon{overflow:hidden;padding:0!important}.brand-icon img{width:100%;height:100%;display:block;object-fit:cover}.pwa-top-actions{display:flex;align-items:center;gap:6px;min-width:0}.pwa-install{border:1px solid #ffffff4d;background:#ffffff16;color:white;border-radius:20px;padding:7px 10px;font:inherit;font-weight:700;font-size:12px;white-space:nowrap;cursor:pointer}.pwa-install[hidden]{display:none}
 #pwaDialog{position:fixed;max-width:min(430px,92vw);border:0;border-radius:22px;padding:24px;color:#292746;background:#fffdf9;box-shadow:0 20px 70px #0005}#pwaDialog::backdrop{background:#24203990}#pwaDialog h2{margin:0 0 12px}#pwaDialog p{margin:7px 0 14px}#pwaDialog .actions{display:flex;flex-wrap:wrap;gap:8px}#pwaUpdate{position:fixed;bottom:max(80px,env(safe-area-inset-bottom));right:12px;z-index:60;padding:12px;border-radius:14px;background:#fffdf9;color:#292746;box-shadow:0 6px 25px #0003;display:flex;gap:10px;align-items:center}#pwaUpdate[hidden]{display:none}body:has(.call-layer:not([hidden])) #pwaUpdate{display:none}
 #callFrame[hidden]{display:none!important}.video-btn{font-size:0}.video-btn svg{width:24px;height:24px;display:block}.call-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:12px}.call-card{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.call-card .call-info{flex:1;min-width:110px}.call-card h3{margin:0}.call-card .primary{width:100%;margin-top:5px}
 @media(max-width:390px){.brand{font-size:19px;gap:5px}.brand-icon{height:30px;width:30px}.pwa-install{font-size:11px;padding:7px 8px}.pwa-top-actions{gap:4px}.engine{font-size:10px;padding:5px 7px}.top{padding:0 9px}}
 
 .voice-editor{background:#f7f3ff;border:1px solid #e8defc;border-radius:16px;padding:14px;margin:12px 0 16px}.voice-editor h3{margin:0 0 6px}.voice-editor .caption{margin:4px 0 10px}.voice-editor output{float:right;color:#5a478e;font-weight:700;font-variant-numeric:tabular-nums}.voice-editor input[type=range]{accent-color:#6d55ad;width:100%;height:28px;padding:0;border:0;background:transparent}.voice-editor input[type=range]:focus-visible{outline:2px solid #7461b2}.voice-editor .actions{margin-top:8px}.voice-editor #pVoiceStatus{min-height:16px;overflow-wrap:anywhere}
+.thinking-scene{display:flex;align-items:center;gap:12px;background:#eee9fb;color:#514477;animation:scene-in .3s ease-out}.thinking-scene strong{display:block;font-size:13px}.thinking-scene small{display:block;font-size:11px;color:#6b6483}.thinking-icon{font-size:26px}@keyframes scene-in{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
 </style></head>
 <body><div id="app">
 <header class="top"><div class="brand"><div class="brand-icon"><img src="./icons/icon-192-v25.png" alt="" width="42" height="42"></div><div>Merveilles<span class="subtitle">La messagerie imaginaire</span></div></div><div class="pwa-top-actions"><button type="button" class="pwa-install" id="pwaInstall" hidden>↓ Installer</button><button class="engine" id="engine" title="Mode de conversation"><i></i><span id="engineLabel">Simulation</span></button></div></header>
@@ -537,7 +541,7 @@ function stopSpeech(x){
  x.utterance=null;if(root.speechSynthesis)root.speechSynthesis.cancel();x.speaking=false;
 }
 function close(){
- if(!current)return;const x=current;x.closed=true;current=null;++serial;
+ if(!current)return;const x=current;stopWait(x);x.closed=true;current=null;++serial;
  x.timers.forEach(clearTimeout);x.timers.clear();cancelMic(x,false);stopSpeech(x);stopCamera(x);
  if(x.avatar)try{x.avatar.destroy()}catch(e){}
  if(x.audio)try{x.audio.close().catch(()=>{})}catch(e){}
@@ -638,20 +642,53 @@ function cancelMic(x,restore=true){
  const m=x.mic;if(!m)return;x.mic=null;try{m.ctrl?.abort()}catch(e){}
  if(restore&&valid(x)){const input=$("gcInput");input.disabled=false;input.value=m.before;transcript("");micButtons(x);micNotice("Micro coupé.")}
 }
+function cancelLater(x,key){
+ const id=x[key];if(id!==null&&id!==undefined){clearTimeout(id);x.timers.delete(id)}x[key]=null;
+}
+function clearScene(x){
+ cancelLater(x,"sceneTimer");
+ if(x.sceneActive){x.sceneActive=false;stopSpeech(x);$("gcSubtitle").textContent="";if(x.avatar){x.avatar.turn(0);x.avatar.lift(0)}}
+ const card=$("gcEvent");if(card)card.hidden=true;
+}
+function stopWait(x){
+ cancelLater(x,"eventTimer");cancelLater(x,"eventRepeat");clearScene(x);
+ x.waitingAI=false;
+}
+function startWait(x){
+ if(!valid(x)||!x.replyPending||x.waitingAI||!root.MerveillesHybrid)return;
+ x.waitingAI=true;x.sceneCount=0;
+ const schedule=(delay,key)=>{x[key]=later(x,()=>{
+  x[key]=null;if(!x.waitingAI||!x.replyPending||document.hidden)return;
+  const ev=root.MerveillesHybrid.event(x.contact,x.lastScene);x.lastScene=ev.type;x.sceneCount++;
+  const card=$("gcEvent");card.dataset.kind=ev.type;card.hidden=false;
+  $("gcEventIcon").textContent=ev.icon;$("gcEventLabel").textContent=ev.label;
+  x.sceneActive=true;
+  // De courts effets originaux accompagnent l'action, sans perturber le micro (désactivé pendant la réponse).
+  if(ev.type==="call"){tone(x,620,.13,0,"sine",.07);tone(x,880,.13,.18,"sine",.07)}
+  else if(ev.type==="door"){tone(x,95,.12,0,"triangle",.09,65);tone(x,95,.11,.21,"triangle",.07,65)}
+  else{tone(x,250,.12,0,"triangle",.08,125)}
+  speak(x,ev.line);$("gcStatus").textContent="Réponse en préparation…";
+  if(x.avatar){x.avatar.turn(ev.type==="call"?-.65:.6);x.avatar.lift(ev.type==="door"?4:2)}
+  x.sceneTimer=later(x,()=>{x.sceneTimer=null;if(!x.waitingAI||!x.replyPending)return;clearScene(x);$("gcSubtitle").textContent="";$("gcStatus").textContent="Réfléchit…"},4400);
+  if(x.sceneCount<2)schedule(14500,"eventRepeat");
+ },delay)};
+ schedule(3200,"eventTimer");
+}
 async function submitTurn(x,text){
  if(!valid(x)||!x.connected||x.replyPending)return;
  text=String(text||"").trim().slice(0,500);if(!text)return;
  cancelMic(x,false);stopSpeech(x);
  const input=$("gcInput");input.value="";x.replyPending=true;input.disabled=true;
  const submit=$("gcSend");if(submit)submit.disabled=true;
- micButtons(x);$("gcStatus").textContent="Réfléchit…";
+ micButtons(x);$("gcStatus").textContent="Réfléchit…";$("gcSubtitle").textContent="";
  try{
   const c=x.contact;
-  const r=c.id==="reindeer"?{text:"*Rrrr… reniflements, grognements et clochettes !*",kind:"demo"}:await x.reply(c,text);
+  const guarded=root.MerveillesAI?.guard?.(text);
+  const r=c.id==="reindeer"?(guarded?{text:guarded,kind:"safety"}:{text:"*Rrrr… reniflements, grognements et clochettes !*",kind:"programmed"}):await x.reply(c,text,{onThinking:()=>startWait(x)});
   if(!valid(x))return;
   const result=typeof r==="string"?{text:r,kind:"demo"}:r;
-  x.record(c,text,result.text,result.kind);speak(x,result.text);
- }catch(e){if(valid(x)){$("gcStatus").textContent="En ligne";$("gcSubtitle").textContent="Réponse indisponible : "+String(e.message||e);input.value=text}}
+  stopWait(x);x.record(c,text,result.text,result.kind);speak(x,result.text);
+ }catch(e){if(valid(x)){stopWait(x);$("gcStatus").textContent="En ligne";$("gcSubtitle").textContent="Réponse indisponible : "+String(e.message||e);input.value=text}}
  finally{if(valid(x)){x.replyPending=false;input.disabled=false;if(submit)submit.disabled=false;micButtons(x)}}
 }
 async function toggleMic(x,mode){
@@ -708,9 +745,9 @@ async function toggleCamera(x){
 }
 function start(contact,options){
  close();
- const x={contact,landmarks:options.landmarks||null,reply:options.reply,record:options.record,onClose:options.onClose,timers:new Set(),closed:false,stream:null,camPending:false,avatar:null,audio:null,speechRaf:0,speaking:false,connected:false,localStatus:"unknown",mic:null,micChecking:false,netAllowed:false,id:++serial};current=x;
+ const x={contact,landmarks:options.landmarks||null,reply:options.reply,record:options.record,onClose:options.onClose,timers:new Set(),closed:false,stream:null,camPending:false,avatar:null,audio:null,speechRaf:0,speaking:false,connected:false,localStatus:"unknown",mic:null,micChecking:false,netAllowed:false,id:++serial,waitingAI:false,sceneActive:false,lastScene:null};current=x;
  const host=$("genericCall");host.hidden=false;
- host.innerHTML='<div class="gc-stage"><div id="gcPortrait" class="gc-portrait"></div><video id="gcSelf" class="gc-self" autoplay muted playsinline hidden></video><div class="gc-top"><strong id="gcName"></strong><span id="gcStatus">Appel en cours…</span></div><div class="gc-subtitle" id="gcSubtitle" aria-live="polite"></div></div><div class="gc-controls"><div class="gc-actions"><button type="button" id="gcCamera" aria-pressed="false">Activer caméra</button><button type="button" id="gcHang">Raccrocher</button></div><div id="gcMicBar" class="gc-micbar" hidden><div class="gc-mic-actions"><button type="button" id="gcMicLocal" aria-pressed="false">🎙 Parler hors ligne</button><button type="button" id="gcMicNet" aria-pressed="false">Micro (Internet)</button></div><div id="gcMicStatus" role="status" aria-live="polite"></div><div id="gcTranscript" class="gc-transcript" hidden><strong id="gcTranscriptLabel">Transcription en direct</strong><div id="gcTranscriptText"></div></div></div><form id="gcForm" hidden><label for="gcInput">Écrire dans l’appel</label><div><input id="gcInput" maxlength="500" placeholder="Ton message…" autocomplete="off"><button id="gcSend" type="submit">Envoyer</button></div></form><small id="gcVoice">Appel fictif · caméra facultative · micro coupé hors écoute.</small></div>';
+ host.innerHTML='<div class="gc-stage"><div id="gcPortrait" class="gc-portrait"></div><video id="gcSelf" class="gc-self" autoplay muted playsinline hidden></video><div class="gc-top"><strong id="gcName"></strong><span id="gcStatus">Appel en cours…</span></div><div id="gcEvent" class="gc-event" hidden><div id="gcEventIcon" class="gc-event-icon"></div><div><strong id="gcEventLabel"></strong><small>Scène fictive</small></div></div><div class="gc-subtitle" id="gcSubtitle" aria-live="polite"></div></div><div class="gc-controls"><div class="gc-actions"><button type="button" id="gcCamera" aria-pressed="false">Activer caméra</button><button type="button" id="gcHang">Raccrocher</button></div><div id="gcMicBar" class="gc-micbar" hidden><div class="gc-mic-actions"><button type="button" id="gcMicLocal" aria-pressed="false">🎙 Parler hors ligne</button><button type="button" id="gcMicNet" aria-pressed="false">Micro (Internet)</button></div><div id="gcMicStatus" role="status" aria-live="polite"></div><div id="gcTranscript" class="gc-transcript" hidden><strong id="gcTranscriptLabel">Transcription en direct</strong><div id="gcTranscriptText"></div></div></div><form id="gcForm" hidden><label for="gcInput">Écrire dans l’appel</label><div><input id="gcInput" maxlength="500" placeholder="Ton message…" autocomplete="off"><button id="gcSend" type="submit">Envoyer</button></div></form><small id="gcVoice">Appel fictif · caméra facultative · micro coupé hors écoute.</small></div>';
  $("gcName").textContent=contact.name;attachPortrait(x);initAudio(x);ring(x);later(x,()=>ring(x),1350);
  $("gcCamera").onclick=()=>toggleCamera(x);$("gcHang").onclick=()=>{close();options.onClose()};
  $("gcMicLocal").onclick=()=>toggleMic(x,"local");$("gcMicNet").onclick=()=>toggleMic(x,"net");
@@ -725,7 +762,7 @@ function start(contact,options){
   speak(x,(options.transfer&&contact.id!=="reindeer"?"Le Père Noël est occupé, je prends son appel. ":"")+(greetings[contact.id]||contact.greeting||"Bonjour ! Heureux de discuter dans notre univers imaginaire."));
  },2100+Math.random()*800);
 }
-document.addEventListener("visibilitychange",()=>{if(document.hidden&&current){cancelMic(current,true);stopCamera(current);stopSpeech(current);$("gcStatus").textContent=current.connected?"En ligne":"Appel en cours…"}});
+document.addEventListener("visibilitychange",()=>{if(document.hidden&&current){cancelMic(current,true);stopWait(current);stopCamera(current);stopSpeech(current);$("gcStatus").textContent=current.replyPending?"Réfléchit…":current.connected?"En ligne":"Appel en cours…"}});
 root.addEventListener("pagehide",close);
 root.GenericCall={start,close,get active(){return !!current},get contactId(){return current?.contact.id||null}};
 })(window);
@@ -773,7 +810,7 @@ async function prepare(){
  return loading;
 }
 function makePrompt(c,text,history,event){
- const system="Tu joues un personnage imaginaire dans une histoire familiale. Réponds en français, avec 1 à 3 phrases courtes, gaies et adaptées à un jeune enfant. Tu n'es pas réel. Ne demande jamais de secret, de nom, d'adresse, de photo, de rencontre ou de données personnelles. Jamais de violence, de romance avec l'enfant, de conseil médical, ni de menace. En cas de danger, conseille un adulte de confiance. Reste dans le personnage. Contexte : "+clean(c.name,45)+", "+clean(c.place,60)+". "+clean(c.personality,180)+" "+clean(c.world,150)+" "+clean(event,120);
+ const system="Tu joues un personnage imaginaire dans une histoire familiale. Réponds en français, avec 1 ou 2 phrases courtes (3 pour un conte), gaies et adaptées à un jeune enfant. Tu n'es pas réel. Ne demande jamais de secret, de nom, d'adresse, de photo, de rencontre ou de données personnelles. Jamais de violence, de romance avec l'enfant, de conseil médical, ni de menace. En cas de danger, conseille un adulte de confiance. Reste dans le personnage. Contexte : "+clean(c.name,45)+", "+clean(c.place,60)+". "+clean(c.personality,180)+" "+clean(c.world,150)+" "+clean(event,120);
  const entries=[{role:"system",text:system}];let budget=480;
  for(const m of (history||[]).slice(-6).reverse()){if(budget<=0)break;if(!["user","assistant"].includes(m.role))continue;const v=clean(m.text,Math.min(150,budget));if(!v||guard(v)||forbidden(v))continue;entries.splice(1,0,{role:m.role,text:v});budget-=v.length}
  entries.push({role:"user",text:clean(text,240)});
@@ -785,7 +822,7 @@ function generate(c,text,history,event){
   if(!ready)await prepare();
   busy=true;update("generating","Le personnage réfléchit…",100);
   try{
-   const result=await engine.createCompletion(makePrompt(c,text,history,event),{nPredict:90,sampling:{temp:.75,top_k:35,top_p:.9}});
+   const result=await engine.createCompletion(makePrompt(c,text,history,event),{nPredict:/histoire|conte|invente|raconte/i.test(text)?80:52,sampling:{temp:.7,top_k:30,top_p:.9}});
    const answer=clean(String(result||"").split(/<\|im_end\|>|<\|im_start\|>/)[0],600);
    if(!answer)throw Error("Le modèle n’a pas répondu.");
    if(forbidden(answer)||/<[^>]*>|https?:|@\w+|\d{7,}/i.test(answer))return {text:"Je préfère inventer une petite histoire joyeuse dans mon univers imaginaire. ✨",kind:"safety"};
@@ -795,6 +832,141 @@ function generate(c,text,history,event){
  queue=job.catch(()=>{});return job;
 }
 root.MerveillesAI={prepare,generate,snapshot,subscribe,guard,MODEL};
+})(window);
+
+</script><script>
+/* Routeur à haute précision : seules les intentions complètes et reconnues
+   sont traitées par la bibliothèque ; toute autre demande reste au réseau neuronal. */
+(function(root){
+"use strict";
+const normalize=s=>String(s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/œ/g,"oe").replace(/[^a-z0-9]+/g," ").trim().replace(/\s+/g," ");
+const pick=(a,random=Math.random)=>a[Math.min(a.length-1,Math.floor(random()*a.length))];
+const data={
+ santa:{
+  hello:["Ho ho ho ! Bonjour, quelle joie de te retrouver !","Coucou ! Le Père Noël profite d'une petite pause dans son atelier."],
+  mood:["Ho ho ho, je vais très bien ! Les lutins travaillent dans la bonne humeur.","Je suis un peu occupé, mais toujours heureux de bavarder !"],
+  day:["Je vérifie les jouets et les rubans avec Fripouille.","Je prépare le traîneau avec les lutins. Les rennes s'entraînent dehors."],
+  story:["Un lutin avait perdu une étoile dorée. Un renne l'a retrouvée dans la neige et tous ont décoré le plus beau sapin de l'atelier.","Un petit train de bois a émis un joli sifflement. Les jouets imaginaires se sont mis à danser et Fripouille a applaudi !"],
+  topic:[[/^(?:comment vont (?:tes |les )?rennes|comment (?:va|vont) rudolphe?|ou sont (?:tes |les )?rennes|(?:les |tes )?rennes)$/i,["Les rennes se reposent dans leur écurie et mangent des carottes. Ils secouent joyeusement leurs clochettes !","Ils s'entraînent un peu avec le traîneau, puis prennent une grande pause."]],[/^(?:que font (?:les|tes) lutins|comment vont (?:les|tes) lutins|ou sont (?:les|tes) lutins|(?:les |tes )?lutins)$/i,["Les lutins emballent les jouets dans l'atelier. Fripouille a failli se prendre les pieds dans un ruban !","Ils trient les paquets et préparent des étiquettes colorées."]],[/^(?:prepares? tu (?:les|tes) cadeaux|as tu (?:fini|prepare) les cadeaux|les cadeaux sont ils prets|comment prepares? tu (?:les|tes) cadeaux|les cadeaux)$/i,["L'atelier déborde de rubans et de papiers colorés ! Nous préparons les cadeaux dans notre histoire.","Les lutins emballent les jouets avec beaucoup de soin. Il reste quelques paquets à décorer !"]],[/^(?:comment va (?:la )?mere noel|ou est (?:la )?mere noel|que fait (?:la )?mere noel)$/i,["La Mère Noël prépare un bon chocolat chaud près de l'atelier.","La Mère Noël vérifie notre courrier imaginaire, puis elle prendra une pause."]],[/^(?:quel est ton (?:repas|gouter|dessert|biscuit) prefere|aimes tu les biscuits|que manges tu)$/i,["J'aime beaucoup les petits biscuits à la cannelle et le chocolat chaud !"]]],
+  events:[["parcel","Un colis de l’atelier arrive","Oh, un colis pour l'atelier ! Un instant."],["call","Fripouille appelle depuis l’atelier","C'est Fripouille ! Je lui répondrai après."],["door","Un lutin frappe à la porte","Un petit coup à la porte ! Je termine avec toi."]]
+ },
+ elf:{
+  hello:["Coucou ! Fripouille à l'appareil !","Salut ! Attention, j'ai encore du ruban sur mon bonnet !"],
+  mood:["Je vais super bien ! J'ai presque réussi à ranger mon établi.","Très bien ! J'ai fait une petite pirouette dans l'atelier."],
+  day:["Je colle des étoiles sur les paquets. Il y en a jusque sur mon bonnet !","Je trie les grelots et les jouets avec les autres lutins."],
+  story:["Fripouille a construit une fusée en carton. Elle n'a pas décollé, mais elle est devenue la plus jolie cabane de l'atelier !","Un lutin a confondu deux rouleaux de ruban et décoré sa chaise. Tout le monde a ri en voyant son nœud géant."],
+  topic:[[/^(?:as tu fait (?:une|des) betises? (?:aujourd hui)?|as tu fait (?:une|des) betises?|raconte moi une betise)$/i,["J'ai mis un grelot sur chaque pied de ma chaise. À chaque mouvement, elle faisait ding ding !","J'ai essayé de porter trop de rubans. Ils se sont déroulés comme des serpents de papier !"]],[/^(?:ou est (?:le )?pere noel|que fait (?:le )?pere noel|comment va (?:le )?pere noel)$/i,["Le Père Noël vérifie le traîneau. Il est bien occupé, mais il fait aussi des pauses !"]]],
+  events:[["parcel","Un paquet de rubans arrive","Oh ! Mes rubans sont arrivés."],["call","L’atelier appelle Fripouille","Oups, c'est l'atelier ! J'y retourne après."],["door","Un autre lutin passe à la porte","Coucou, collègue ! Une petite seconde."]]
+ },
+ mrs:{
+  hello:["Bonjour ! C'est un plaisir de te retrouver.","Coucou, viens prendre une petite pause imaginaire avec moi."],
+  mood:["Je vais très bien, merci ! La maison sent bon les biscuits.","Je suis de très bonne humeur, les lutins ont bien travaillé."],
+  day:["Je prépare des biscuits à la cannelle et je range le courrier.","Je termine une fournée de sablés pour les lutins."],
+  story:["Un petit biscuit en forme d'étoile s'était caché dans la boîte. Les lutins l'ont choisi pour décorer leur sapin de papier.","Une écharpe rouge s'était envolée dans la neige. Un renne l'a rapportée et la Mère Noël lui a offert une carotte."],
+  topic:[[/^(?:fais tu des biscuits|que cuisines tu|qu est ce que tu cuisines|quel est ton dessert prefere|aimes tu les biscuits)$/i,["Je prépare des sablés en forme d'étoiles. Ils sentent la cannelle et la vanille !"]],[/^(?:ou est (?:le )?pere noel|que fait (?:le )?pere noel|comment va (?:le )?pere noel)$/i,["Il est dans l'atelier avec les lutins, à vérifier les paquets. Il va très bien !"]]],
+  events:[["parcel","Un panier de provisions arrive","Oh, voici le panier de provisions."],["call","Le Père Noël appelle depuis l’atelier","Le Père Noël m'appelle ! Je le rappellerai."],["door","On frappe à la porte de la maison","Tiens, quelqu'un à la porte. Un instant."]]
+ },
+ bunny:{
+  hello:["Hop hop ! Bonjour !","Coucou ! Le lapin est de retour parmi ses œufs colorés."],
+  mood:["Je vais très bien ! J'ai fait trois bonds de joie.","Hop hop, je suis en pleine forme !"],
+  day:["Je peins des œufs avec de petites étoiles et je prépare le chocolat.","Je décore les paniers de Pâques dans ma chocolaterie imaginaire."],
+  story:["Un œuf arc-en-ciel s'était caché sous une feuille. Le lapin l'a retrouvé grâce aux traces de paillettes !","Un petit poussin voulait apprendre à peindre. Le lapin lui a prêté un pinceau et ils ont créé un œuf couvert de fleurs."],
+  topic:[[/^(?:comment prepares tu paques|que fais tu pour paques|que fais tu avec les oeufs|aimes tu le chocolat|quel est ton chocolat prefere|paques|les oeufs)$/i,["Je prépare des œufs fleuris et des lapins de chocolat. J'adore les décorer de toutes les couleurs !","Je prépare de jolis paniers et imagine de nouvelles cachettes de conte."]]],
+  events:[["parcel","Un panier d’œufs colorés arrive","Hop ! Voilà mon panier d'œufs."],["call","La chocolaterie appelle","La chocolaterie m'attend ! J'y retourne après."],["door","Un poussin vient à la porte","Oh, bonjour petit poussin ! Un instant."]]
+ },
+ mouse:{
+  hello:["Coucou, petit rayon de lune !","Bonsoir ! La Petite Souris est là."],
+  mood:["Je vais très bien ! Les étoiles brillent.","Je suis contente de faire une pause dans mon petit atelier."],
+  day:["Je fabrique des étoiles de papier et de minuscules enveloppes.","Je décore mon atelier avec des guirlandes dorées."],
+  story:["Une petite étoile avait perdu son éclat. La souris a fabriqué une lanterne de papier doré pour l'aider à briller !","Un bouton de nacre roulait sur le chemin. La Petite Souris en a fait une jolie roue pour un carrosse de conte."],
+  topic:[[/^(?:que fais tu (?:avec|des) (?:les )?dents|pourquoi prends tu (?:les )?dents|j ai perdu une dent|ma dent est tombee|les dents)$/i,["Perdre une dent de lait fait partie du fait de grandir. Dans mes contes, je fabrique des étoiles et garde de jolis souvenirs.","Oh, une dent de lait ! Elle fait partie des petites étapes quand on grandit."]]],
+  events:[["parcel","Un petit paquet de papier doré arrive","Oh, mon papier doré est arrivé !"],["call","Un atelier d’étoiles appelle","L'atelier des étoiles m'appelle. Un instant."],["door","Un petit bruit vient du couloir","Chut, j'entends un petit bruit !"]]
+ },
+ jack:{
+  hello:["Bonsoir ! Les lanternes de ma ville brillent !","Bonjour, bonjour ! Mister Jack est ravi de te parler."],
+  mood:["Je suis de très bonne humeur ! Les citrouilles sourient.","Tout va pour le mieux dans la ville des lanternes."],
+  day:["Je répète ma parade d'Halloween et décore les lanternes.","Je prépare des farces gentilles et des costumes amusants."],
+  story:["Un petit fantôme a éternué dans une citrouille. Elle s'est mise à rire et ils ont organisé une drôle de fête !","Un squelette avait perdu son chapeau. Une chauve-souris l'a retrouvé sur une lanterne !"],
+  topic:[[/^(?:comment prepares tu halloween|que fais tu pour halloween|aimes tu halloween|pourquoi halloween|halloween|quel est ton costume prefere)$/i,["Dans ma ville imaginaire, Halloween est une fête joyeuse de lanternes, de costumes et de petites farces sans danger."]]],
+  events:[["parcel","Une caisse de lanternes arrive","Ah ! Mes lanternes sont arrivées."],["call","Potiron appelle depuis le jardin","C'est Potiron ! Je le rappellerai."],["door","Une clochette tinte à la porte","Tiens, une visite à la porte !"]]
+ },
+ scarecrow:{
+  hello:["Coucou ! Potiron te salue depuis le jardin.","Bonjour ! Les feuilles font cric-crac autour de mon chapeau."],
+  mood:["Je vais bien ! Les oiseaux chantent et les citrouilles sourient.","Je suis joyeux, le jardin est plein de couleurs."],
+  day:["J'arrose les petites pousses et observe les moineaux.","Je prépare de jolies lanternes avec les feuilles du jardin."],
+  story:["Un moineau avait perdu son chemin. Potiron lui a montré une rangée de citrouilles lumineuses jusqu'à son nid !","Une citrouille voulait grandir plus vite. Un escargot lui a appris que chaque plante a son rythme."],
+  topic:[[/^(?:que pousse t il dans ton jardin|que fais tu dans ton jardin|que cultives tu|aimes tu les oiseaux|ton jardin|les citrouilles)$/i,["Des citrouilles, des tournesols et des petites fleurs poussent dans mon jardin. Les oiseaux sont mes amis !"]]],
+  events:[["parcel","Un panier de graines arrive","Oh, des graines pour mon jardin !"],["call","Mister Jack appelle pour les lanternes","Mister Jack m'appelle. Je le rappellerai !"],["door","Un oiseau s’approche du potager","Bonjour petit moineau !"]]
+ },
+ cupid:{
+  hello:["Coucou ! Le petit ange de la gentillesse te salue.","Bonjour ! Je viens de finir une jolie carte d'amitié."],
+  mood:["Je vais très bien ! Mes petits cœurs de papier sont de toutes les couleurs.","Je suis plein de joie aujourd'hui !"],
+  day:["Je fabrique des cartes pour remercier les amis et la famille.","Je prépare des petits mots gentils dans mon jardin de nuages."],
+  story:["Un cœur de papier avait oublié sa couleur. Des amis lui ont prêté chacun un crayon et il est devenu un arc-en-ciel !","Une carte a voyagé dans un jardin imaginaire et chaque ami y a dessiné une petite étoile."],
+  topic:[[/^(?:donne moi (?:une idee de )?mot gentil|comment etre gentil|comment montrer son amitie|qu est ce que l amitie|l amitie|les cartes)$/i,["Tu peux dire : « Merci de partager de bons moments avec moi ! » Un petit dessin est aussi une jolie attention."]]],
+  events:[["parcel","Une boîte de cartes arrive","Oh, les nouvelles cartes sont là !"],["call","L’atelier des cœurs appelle","L'atelier m'appelle. Je le rappellerai."],["door","Des petites clochettes tintent","Tiens, une clochette de mon jardin !"]]
+ },
+ leprechaun:{
+  hello:["Bonjour, c'est Lucky !","Bienvenue au vallon des trèfles !"],
+  mood:["Je vais très bien ! J'ai trouvé un joli trèfle ce matin.","Je suis en pleine forme, prêt pour une petite énigme."],
+  day:["Je cherche des trèfles et invente des énigmes.","Je trie les graines du vallon et décore mon coffre de conte."],
+  story:["Un leprechaun avait un coffre rempli de graines au lieu d'or. Il les a partagées et le vallon est devenu tout fleuri !","Un arc-en-ciel de conte s'était emmêlé dans un arbre. Lucky et trois oiseaux ont remis ses sept couleurs dans l'ordre."],
+  topic:[[/^(?:raconte moi une histoire de trefle|qu est ce qu un leprechaun|qu est ce que la saint patrick|que fais tu pour la saint patrick|la saint patrick|as tu un tresor|ou est ton tresor)$/i,["Dans les contes irlandais, j'aime les trèfles et les arcs-en-ciel. Mon plus beau trésor imaginaire est mon jardin fleuri."]],[/^(?:donne moi une enigme|raconte moi une enigme|une enigme)$/i,["Je suis vert, j'ai souvent trois feuilles et on me dessine pour la Saint-Patrick. Qui suis-je ?"]]],
+  events:[["parcel","Un panier de trèfles arrive","Ah ! Mes nouvelles graines !"],["call","Le vallon des trèfles appelle","Le vallon m'appelle. Je rappelle après !"],["door","Un petit visiteur vient à la porte","Oh, un visiteur ! Une seconde."]]
+ }
+};
+const common={
+ hello:["Bonjour ! Heureux de te retrouver.","Coucou ! Comment se passe ta journée ?"],
+ mood:["Je vais bien, merci ! Je suis content de bavarder."],
+ thanks:["Avec plaisir !","Merci à toi !"],
+ bye:["À bientôt, et bonne journée !","Au revoir ! À la prochaine aventure."],
+ events:[["parcel","Un colis arrive","Oh, un colis ! Une petite seconde."],["call","Un autre appel arrive","Tiens, un autre appel. Je rappellerai."],["door","On frappe à la porte","On frappe à la porte ! Un petit instant."]]
+};
+const aliases={santa:"pere noel|le pere noel",elf:"fripouille|lutin|le lutin",mrs:"mere noel|la mere noel",bunny:"lapin|lapin de paques|le lapin de paques",mouse:"petite souris|la petite souris",jack:"mister jack|jack",scarecrow:"potiron|epouvantail",cupid:"cupidon",leprechaun:"lucky|leprechaun",reindeer:"renne|rennes|les rennes"};
+function match(c,text,random=Math.random){
+ const raw=String(text||"").trim();
+ if(!raw||raw.length>180||/\?\s*[^?\s]/.test(raw))return null;
+ let t=normalize(raw);
+ if(!t)return null;
+ t=t.replace(/ (?:s il te plait|s il vous plait|stp|svp)$/,"");
+ const alias=aliases[c?.id];
+ const name=normalize(c?.name);
+ const names=[alias,name&&name.replace(/ /g," ")].filter(Boolean).join("|");
+ const hello=/^(?:bonjour|bonsoir|salut|coucou|hello|hey|bon matin)$/;
+ let greetOnly=hello.test(t);
+ if(names){
+  const named=new RegExp("^(bonjour|bonsoir|salut|coucou|hello|hey) (?:"+names+")$");
+  if(named.test(t))greetOnly=true;
+ }
+ if(!greetOnly){
+  t=t.replace(/^(?:bonjour|bonsoir|salut|coucou|hello|hey) /,"");
+  if(names)t=t.replace(new RegExp("^(?:"+names+") +"),"").replace(new RegExp(" +(?:"+names+")$"),"");
+ }
+ const d=data[c?.id]||common;
+ const answer=(intent,options)=>options?.length?{kind:"programmed",intent,text:pick(options,random)}:null;
+ if(greetOnly)return answer("hello",d.hello||common.hello);
+ if(/^(?:ca va|comment (?:vas tu|tu vas|allez vous|va tu|tu va)|tu vas bien|est ce que tu vas bien|comment ca va|comment te sens tu|tout va bien|tu es en forme)$/.test(t))return answer("mood",d.mood||common.mood);
+ if(/^(?:merci|merci beaucoup|merci bien|je te remercie|super merci|d accord merci)$/.test(t))return answer("thanks",common.thanks);
+ if(/^(?:au revoir|a bientot|bonne nuit|bonne journee|bonne soiree|a demain|a plus tard)$/.test(t))return answer("bye",common.bye);
+ if(/^(?:qui es tu|qui est tu|tu es qui|comment t appelles tu|quel est ton nom|c est qui|qui parle)$/.test(t)&&c?.name)return answer("identity",["Je suis "+c.name+", un personnage de notre monde imaginaire."]);
+ if(/^(?:quel age as tu|tu as quel age|quel est ton age|tu as combien d annees)$/.test(t))return answer("age",["Je suis un personnage de conte, je n'ai pas d'âge réel."]);
+ if(/^(?:quand est noel|c est quand noel|quand vient noel|quel jour est noel|quelle est la date de noel)$/.test(t))return answer("calendar",["Noël se fête le 25 décembre."]);
+ if(c?.id==="santa"&&/^(?:as tu recu ma lettre|est ce que tu as recu ma lettre|tu as recu ma lettre|as tu lu ma lettre|tu as lu ma lettre)$/.test(t))return answer("letter",["Je ne peux pas voir les lettres réelles, mais dans notre histoire, on peut imaginer de jolis souhaits pour Noël."]);
+ if(c?.id==="santa"&&/^(?:est ce que je vais avoir des cadeaux|est ce que tu vas m apporter des cadeaux|vais je avoir des cadeaux|j aurai des cadeaux|est ce que j aurai des cadeaux)$/.test(t))return answer("gifts",["Ho ho ho ! Dans notre histoire, les lutins préparent plein de surprises. Je ne peux pas promettre un cadeau précis, mais on peut rêver ensemble."]);
+
+ if(/^(?:ou es tu|tu es ou|ou est tu|ou vis tu|ou habites tu|tu habites ou|tu es dans quel endroit|ou te trouves tu)$/.test(t)&&c?.place)return answer("place",["Mon univers imaginaire : "+c.place+"."]);
+ if(/^(?:que fais tu|tu fais quoi|qu est ce que tu fais|que fais tu aujourd hui|qu est ce que tu fais aujourd hui|tu fais quoi aujourd hui|raconte moi ta journee|comment se passe ta journee|tu travailles|es tu occupe|tu es occupe)$/.test(t))return answer("day",d.day);
+ if(c?.id==="santa"&&/^(?:raconte(?: moi)? (?:une|un) (?:petite? )?(?:histoire|conte) de noel|une histoire de noel|un conte de noel)$/.test(t))return answer("story",d.story);
+ if(/^(?:raconte(?: moi)? (?:une|un) (?:petite? |courte? )?(?:histoire|conte)(?: magique)?|peux tu (?:me )?raconter (?:une|un) (?:petite? |courte? )?(?:histoire|conte)(?: magique)?|une histoire|un conte)$/.test(t))return answer("story",d.story);
+ for(const [re,options] of d.topic||[]){if(re.test(t))return answer("topic",options)}
+ return null;
+}
+function event(c,previous,random=Math.random){
+ const pool=(data[c?.id]||common).events,choices=pool.filter(x=>x[0]!==previous);
+ const p=pick(choices.length?choices:pool,random);
+ return {type:p[0],label:p[1],line:p[2],icon:{parcel:"📦",call:"☎",door:"🚪"}[p[0]]};
+}
+root.MerveillesHybrid={match,event,normalize};
 })(window);
 
 </script><script>
@@ -858,23 +1030,23 @@ function eventFor(c){const season={jack:"Mister Jack décore ses lanternes et pr
 function timeLabel(t){const d=new Date(t);return d.toDateString()===new Date().toDateString()?d.toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"}):d.toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit"})}
 function lastMessage(c){return chat(c.id).at(-1)}
 const nav=[["chat","◉","Messages"],["characters","♧","Personnages"],["world","✧","Univers"],["calls","☎","Appels"],["settings","⚙","Réglages"]];
-function renderNav(){for(const id of ["rail","mobileNav"]){$(id).innerHTML=nav.map(([v,i,t])=>'<button data-tab="'+v+'" class="'+(v===tab?"active":"")+'"><span>'+i+'</span><span>'+t+'</span></button>').join("")+(id==="rail"?'<div class="spacer"></div><div class="version">V2.9</div>':"");$(id).querySelectorAll("button").forEach(b=>b.onclick=()=>navigate(b.dataset.tab))}
+function renderNav(){for(const id of ["rail","mobileNav"]){$(id).innerHTML=nav.map(([v,i,t])=>'<button data-tab="'+v+'" class="'+(v===tab?"active":"")+'"><span>'+i+'</span><span>'+t+'</span></button>').join("")+(id==="rail"?'<div class="spacer"></div><div class="version">V3.0</div>':"");$(id).querySelectorAll("button").forEach(b=>b.onclick=()=>navigate(b.dataset.tab))}
 }
 function renderContacts(){const q=$("search").value.trim().toLowerCase();const cs=state.contacts.filter(c=>(c.name+" "+c.place).toLowerCase().includes(q)).sort((a,b)=>(lastMessage(b)?.at||0)-(lastMessage(a)?.at||0));$("contacts").innerHTML=cs.map(c=>{const m=lastMessage(c);return '<button class="contact '+(selected===c.id&&tab==="chat"?"selected":"")+'" data-contact="'+E(c.id)+'">'+avatar(c)+'<div class="contact-main"><strong>'+E(c.name)+'</strong><span class="preview">'+E(pending[c.id]?"Écrit une réponse…":(m?(m.role==="user"?"Vous : ":"")+(m.text||"Photo"):"Commencer une discussion"))+'</span></div><span class="stamp">'+(m?timeLabel(m.at):"")+'</span></button>'}).join("")||'<div class="empty">Aucun personnage trouvé.</div>';$("contacts").querySelectorAll("button").forEach(b=>b.onclick=()=>openChat(b.dataset.contact))}
-function renderEngine(){const label=state.settings.mode==="demo"?"Simulation":ready?"IA CPU prête":"IA CPU · à charger";$("engineLabel").textContent=label;$("engine").classList.toggle("ready",state.settings.mode==="local"&&ready)}
+function renderEngine(){const label=state.settings.mode==="demo"?"Simulation":state.settings.hybrid!==false?"IA hybride":ready?"IA CPU prête":"IA CPU · à charger";$("engineLabel").textContent=label;$("engine").classList.toggle("ready",state.settings.mode==="local"&&ready)}
 function navigate(view){rememberDraft();tab=view;mobileChat=false;render()}
 function openChat(id){rememberDraft();selected=id;tab="chat";mobileChat=true;render()}
 function rememberDraft(){if(tab==="chat"&&$("messageInput")&&selected)drafts[selected]=$("messageInput").value}
 function render(){const show=tab!=="chat"||mobileChat;$("layout").dataset.view=show?"main":"list";$("app").classList.toggle("show-chat",tab==="chat"&&mobileChat);renderNav();renderContacts();renderEngine();if(tab==="chat")renderChat();else if(tab==="characters")renderCharacters();else if(tab==="world")renderWorld();else if(tab==="calls")renderCalls();else renderSettings()}
 function renderChat(){const c=contact(selected);if(!c){$("main").innerHTML='<div class="page"><div class="empty">Crée un personnage pour commencer.</div></div>';return}
-$("main").innerHTML='<header class="chat-head"><button class="icon-btn back" id="back" aria-label="Retour">‹</button>'+avatar(c)+'<div class="meta"><h2>'+E(c.name)+'</h2><p>'+E(c.place||"Personnage imaginaire")+' · fictif</p></div>'+'<button class="icon-btn video-btn" id="video" aria-label="Appel vidéo" title="Appel vidéo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="3"/><path d="m16 10 5-3v10l-5-3"/></svg></button>'+'<button class="icon-btn" id="info" aria-label="Profil et mémoire" title="Profil et mémoire">ⓘ</button></header><div class="worldbar"><span>✦</span><span>'+E(eventFor(c))+'</span></div><div class="scroll" id="messages"></div><div class="composer"><div id="sendError"></div><div id="attached"></div><div class="suggestions"><button data-suggest="'+E(c.prompt||"Raconte-moi ta journée.")+'">'+E(c.prompt||"Raconte-moi ta journée.")+'</button><button data-suggest="Raconte-moi une histoire magique.">Une histoire magique</button><button data-suggest="Que fais-tu aujourd’hui ?">Ta journée</button></div><form class="controls" id="compose"><button type="button" class="icon-btn" id="attach" aria-label="Joindre une photo" title="Joindre une photo">＋</button><input id="attachFile" type="file" accept="image/jpeg,image/png,image/webp" hidden><textarea id="messageInput" maxlength="1600" rows="1" placeholder="Écrire un message…" aria-label="Message"></textarea><button type="submit" class="send" id="send" aria-label="Envoyer">➤</button></form><p class="caption">'+(state.settings.mode==="demo"?"Simulation : réponses préparées et règles, pas de réseau neuronal.":"IA locale : réponses générées sur cet appareil.")+' · Personnages de fiction.</p></div>';
+$("main").innerHTML='<header class="chat-head"><button class="icon-btn back" id="back" aria-label="Retour">‹</button>'+avatar(c)+'<div class="meta"><h2>'+E(c.name)+'</h2><p>'+E(c.place||"Personnage imaginaire")+' · fictif</p></div>'+'<button class="icon-btn video-btn" id="video" aria-label="Appel vidéo" title="Appel vidéo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="3"/><path d="m16 10 5-3v10l-5-3"/></svg></button>'+'<button class="icon-btn" id="info" aria-label="Profil et mémoire" title="Profil et mémoire">ⓘ</button></header><div class="worldbar"><span>✦</span><span>'+E(eventFor(c))+'</span></div><div class="scroll" id="messages"></div><div class="composer"><div id="sendError"></div><div id="attached"></div><div class="suggestions"><button data-suggest="'+E(c.prompt||"Raconte-moi ta journée.")+'">'+E(c.prompt||"Raconte-moi ta journée.")+'</button><button data-suggest="Raconte-moi une histoire magique.">Une histoire magique</button><button data-suggest="Que fais-tu aujourd’hui ?">Ta journée</button></div><form class="controls" id="compose"><button type="button" class="icon-btn" id="attach" aria-label="Joindre une photo" title="Joindre une photo">＋</button><input id="attachFile" type="file" accept="image/jpeg,image/png,image/webp" hidden><textarea id="messageInput" maxlength="1600" rows="1" placeholder="Écrire un message…" aria-label="Message"></textarea><button type="submit" class="send" id="send" aria-label="Envoyer">➤</button></form><p class="caption">'+(state.settings.mode==="demo"?"Simulation : réponses préparées et règles, pas de réseau neuronal.":"Mode local : réponses rapides ou génération sur cet appareil.")+' · Personnages de fiction.</p></div>';
 $("back").onclick=()=>{rememberDraft();mobileChat=false;render()};
 $("info").onclick=()=>editCharacter(c.id);if($("video"))$("video").onclick=()=>openCall(c.id);
 $("messageInput").value=drafts[c.id]||"";$("messageInput").oninput=()=>drafts[c.id]=$("messageInput").value;
 $("messageInput").onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}}
 $("compose").onsubmit=e=>{e.preventDefault();send()};$("attach").onclick=()=>$("attachFile").click();$("attachFile").onchange=async e=>{try{const f=e.target.files[0];if(!f)return;attachments[c.id]=await imageFile(f,720);if(selected===c.id&&tab==="chat")renderAttachment()}catch(e){toast(e.message)}};
 $("main").querySelectorAll("[data-suggest]").forEach(b=>b.onclick=()=>{$("messageInput").value=b.dataset.suggest;drafts[c.id]=b.dataset.suggest;$("messageInput").focus()});renderMessages();renderAttachment();renderError()}
-function renderMessages(){const el=$("messages"),c=contact(selected);if(!el||!c)return;const ms=chat(c.id);el.innerHTML='<div class="date">Conversation privée sur cet appareil</div><div class="intro">'+avatar(c,"big")+'<h3>'+E(c.name)+'</h3>'+E(c.place||"Personnage imaginaire")+'</div>'+ms.map(m=>'<div class="msgrow '+(m.role==="user"?"me":"")+'">'+(m.role!=="user"?avatar(c,"small"):"")+'<div style="min-width:0"><div class="bubble">'+(m.image?'<img alt="Photo jointe, conservée localement" src="'+E(m.image)+'">':"")+E(m.text)+'</div><div class="msgmeta">'+timeLabel(m.at)+(m.role==="assistant"?' · '+(m.kind==="ai"?"IA locale":m.kind==="safety"?"Réponse de sécurité":m.kind==="intro"?"Accueil":"Simulation")+' <button class="speak" data-speak="'+E(m.id)+'" aria-label="Lire le message" title="Lire le message">▶</button>':"")+'</div></div></div>').join("")+(pending[c.id]?'<div class="msgrow">'+avatar(c,"small")+'<div class="bubble typing" aria-label="Écrit une réponse"><i></i><i></i><i></i></div></div>':"");el.querySelectorAll("[data-speak]").forEach(b=>b.onclick=()=>speak(ms.find(m=>m.id===b.dataset.speak)?.text,c));el.scrollTop=el.scrollHeight;if($("send"))$("send").disabled=!!pending[c.id]}
+function renderMessages(){const el=$("messages"),c=contact(selected);if(!el||!c)return;const ms=chat(c.id);el.innerHTML='<div class="date">Conversation privée sur cet appareil</div><div class="intro">'+avatar(c,"big")+'<h3>'+E(c.name)+'</h3>'+E(c.place||"Personnage imaginaire")+'</div>'+ms.map(m=>'<div class="msgrow '+(m.role==="user"?"me":"")+'">'+(m.role!=="user"?avatar(c,"small"):"")+'<div style="min-width:0"><div class="bubble">'+(m.image?'<img alt="Photo jointe, conservée localement" src="'+E(m.image)+'">':"")+E(m.text)+'</div><div class="msgmeta">'+timeLabel(m.at)+(m.role==="assistant"?' · '+(m.kind==="programmed"?"Réponse rapide":m.kind==="ai"?"IA locale":m.kind==="safety"?"Réponse de sécurité":m.kind==="intro"?"Accueil":"Simulation")+' <button class="speak" data-speak="'+E(m.id)+'" aria-label="Lire le message" title="Lire le message">▶</button>':"")+'</div></div></div>').join("")+(pending[c.id]?'<div class="msgrow">'+avatar(c,"small")+''+thinkingBubble(c.id)+'</div>':"");el.querySelectorAll("[data-speak]").forEach(b=>b.onclick=()=>speak(ms.find(m=>m.id===b.dataset.speak)?.text,c));el.scrollTop=el.scrollHeight;if($("send"))$("send").disabled=!!pending[c.id]}
 function renderAttachment(){const el=$("attached");if(!el)return;const img=attachments[selected];el.innerHTML=img?'<div class="attachment"><img alt="" src="'+img+'"><span class="caption">Photo conservée localement (non analysée par l’IA).</span><button id="removeAttach">✕</button></div>':"";if($("removeAttach"))$("removeAttach").onclick=()=>{delete attachments[selected];renderAttachment()}}
 function renderError(){const el=$("sendError");if(!el)return;el.innerHTML=errors[selected]?'<div class="error">'+E(errors[selected])+' <button class="secondary" id="retry">Réessayer</button></div>':"";if($("retry"))$("retry").onclick=()=>generate(selected)}
 async function imageFile(f,max){if(!["image/jpeg","image/png","image/webp"].includes(f.type)||f.size>12*1024*1024)throw Error("Choisis une image JPEG, PNG ou WebP de moins de 12 Mo.");const url=URL.createObjectURL(f);try{const img=new Image();img.src=url;await img.decode();const scale=Math.min(1,max/Math.max(img.width,img.height)),canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height);return canvas.toDataURL("image/jpeg",.74)}finally{URL.revokeObjectURL(url)}}
@@ -938,23 +1110,49 @@ if(is(/dent|souris|étoile/))return "Je pense à de petites étoiles en papier e
 if(is(/merci/))return "Avec plaisir ! À bientôt pour une nouvelle aventure imaginaire. ✨";
 if(is(/triste|peur|malheureux|pleure|mal au/))return "Je suis désolé que tu te sentes comme ça. Tu peux en parler à un adulte de confiance qui pourra vraiment t'aider. On peut aussi imaginer une histoire réconfortante.";
 const options=["Dans mon univers imaginaire, les journées sont pleines de petites surprises. Veux-tu entendre une histoire ?","Je ne comprends pas très bien ce message dans mon mode simulation. On peut parler de ma journée ou inventer un conte.","C'est une chouette occasion d'imaginer la suite d'une aventure ! Que voudrais-tu raconter ?"];return options[chat(c.id).length%options.length]}
+const pendingScenes=Object.create(null);
+function thinkingBubble(id){
+ const ev=pendingScenes[id];
+ return ev?'<div class="bubble thinking-scene"><span class="thinking-icon">'+E(ev.icon)+'</span><div><strong>'+E(ev.label)+'</strong><small>Scène fictive · réponse en préparation…</small></div></div>':'<div class="bubble typing" aria-label="Écrit une réponse"><i></i><i></i><i></i></div>';
+}
+async function routeReply(c,text,history,onThinking){
+ const g=window.MerveillesAI?.guard?.(text);
+ if(g)return {text:g,kind:"safety"};
+ if(state.settings.mode!=="local"){
+  const known=window.MerveillesHybrid.match(c,text);
+  return known||{text:demoReply(c,text),kind:"demo"};
+ }
+ // Les règles ne doivent jamais déguiser une demande inconnue en réponse générique.
+ if(state.settings.hybrid!==false){
+  const known=window.MerveillesHybrid.match(c,text);
+  if(known)return known;
+ }
+ if(!window.MerveillesAI)throw Error("Moteur IA indisponible.");
+ onThinking?.();
+ const result=await window.MerveillesAI.generate(c,text,history,eventFor(c));
+ ready=window.MerveillesAI.snapshot().ready;
+ return result;
+}
 async function generate(id){
  const c=contact(id),ms=chat(id);if(!c||pending[id])return;const last=ms.at(-1);if(last?.role!=="user")return;
  pending[id]=true;delete errors[id];refreshChat(id);
+ let timer=null,second=null;
+ const startScenes=()=>{
+  if(state.settings.waitScenes===false)return;
+  timer=setTimeout(()=>{if(!pending[id])return;pendingScenes[id]=window.MerveillesHybrid.event(c);refreshChat(id)},3200);
+  second=setTimeout(()=>{if(!pending[id])return;pendingScenes[id]=window.MerveillesHybrid.event(c,pendingScenes[id]?.type);refreshChat(id)},18500);
+ };
  try{
-  let result;
-  if(state.settings.mode==="local"){
-   if(!window.MerveillesAI)throw Error("Moteur IA indisponible.");
-   result=await window.MerveillesAI.generate(c,last.text,ms.slice(0,-1),eventFor(c));
-   ready=window.MerveillesAI.snapshot().ready;
-  }else{await new Promise(r=>setTimeout(r,450+Math.random()*450));result={text:demoReply(c,last.text),kind:"demo"}}
+  const result=await routeReply(c,last.text,ms.slice(0,-1),startScenes);
   if(!contact(id)||chat(id).at(-1)?.id!==last.id)return;
   chat(id).push({id:uid(),role:"assistant",text:result.text,at:now(),kind:result.kind});save();
   if(state.settings.autoRead&&selected===id&&tab==="chat")speak(result.text,c);
  }catch(e){errors[id]=String(e.message||e)+" Aucun dialogue simulé n’a été substitué."}
- finally{delete pending[id];refreshChat(id)}
+ finally{clearTimeout(timer);clearTimeout(second);delete pendingScenes[id];delete pending[id];refreshChat(id)}
 }
-async function replyForCall(c,text){if(state.settings.mode!=="local")return {text:demoReply(c,text),kind:"demo"};return window.MerveillesAI.generate(c,text,chat(c.id),eventFor(c))}
+async function replyForCall(c,text,hooks={}){
+ return routeReply(c,text,chat(c.id),state.settings.waitScenes===false?undefined:hooks.onThinking)
+}
 function refreshChat(id){renderContacts();renderEngine();if(tab==="chat"&&selected===id){renderMessages();renderError()}}
 /* Contrôles de voix dans le formulaire profil. Aucune modification avant Enregistrer. */
 let voicePreviewStop=null,voiceEditorListener=null;
@@ -1064,10 +1262,10 @@ if(typeof window.addEventListener==="function")window.addEventListener("message"
 function settingsStatus(){let el=$("connectionStatus");if(el)el.textContent=!hosted?"Version GitHub Pages : IA sur le processeur du téléphone ou simulation.":ready?"Moteur joignable, modèle "+state.settings.model+" disponible.":"Modèle non confirmé. Ouvre Ollama, télécharge le modèle et lance le test."}
 async function checkConnection(showToast=false){if(!hosted){ready=!!window.MerveillesAI?.snapshot().ready;renderEngine();settingsStatus();return ready}try{const r=await fetch("/api/local/status",{cache:"no-store",headers:{"X-Merveilles":"1"}});const data=await r.json();if(!r.ok)throw Error(data.error||"Moteur non disponible");available=data.models||[];ready=available.includes(state.settings.model);if(showToast)toast(ready?"Modèle local disponible.":"Modèle absent. Installe "+state.settings.model+".")}catch(e){ready=false;if(showToast)toast("Moteur local indisponible : "+e.message)}renderEngine();settingsStatus();return ready}
 function renderSettings(){
- $("main").innerHTML='<div class="page"><h1>Réglages</h1><p class="lead">Merveilles V2.9 · IA locale expérimentale</p><div class="card"><h3>Installation et fonctionnement</h3><p>Application web installable. Simulation hors ligne ; IA locale après préparation du modèle. Aucune clé API.</p><div class="actions"><button class="primary" id="installFromSettings">Installer sur cet appareil</button></div><div class="statusline" id="connectionStatus" role="status"></div><p>Tu peux choisir des réponses préparées ou un véritable modèle neuronal sur ton smartphone.</p></div><div class="card"><h3>Intelligence artificielle sur le téléphone</h3><p>Qwen2.5 0.5B · CPU · environ 429 Mo pour le modèle, plus le moteur. Utilise le Wi-Fi et laisse la page ouverte. Prévois au moins 1 à 2 Go de stockage disponible.</p><div class="actions"><button type="button" class="primary" id="aiDownload">Télécharger et activer l’IA</button><button type="button" class="secondary" id="aiDemo">Mode démonstration</button></div><progress id="aiProgress" max="100" value="0" style="width:100%" hidden></progress><p id="aiStatus" class="statusline" role="status" aria-live="polite"></p><p class="caption">Modèle expérimental, conçu pour une utilisation familiale accompagnée. Les filtres ne garantissent pas des réponses toujours adaptées aux enfants. Le premier téléchargement utilise Internet ; aucun message n’est envoyé au moteur distant. Ne supprime pas les données du site.</p></div><div class="card"><h3>Voix</h3><p>Chaque personnage a sa propre voix. Pour écouter ou ajuster sa hauteur, son rythme et sa voix française locale, ouvre Personnages → Modifier.</p><label class="toggle"><input type="checkbox" id="read" '+(state.settings.autoRead?"checked":"")+'> Lire automatiquement les nouvelles réponses (voix française locale, si disponible)</label></div><div class="card"><h3>Historique et confidentialité</h3><p>Les profils, conversations et photos sont stockés sur cet appareil. Ils ne sont pas chiffrés. Ils ne sont pas publiés sur GitHub.</p><p id="stats"></p><div class="actions"><button class="secondary" id="export">Exporter mes données JSON</button><button class="danger" id="reset">Réinitialiser les données</button></div></div></div>';
+ $("main").innerHTML='<div class="page"><h1>Réglages</h1><p class="lead">Merveilles V3.0 · IA hybride</p><div class="card"><h3>Installation et fonctionnement</h3><p>Application web installable. Simulation hors ligne ; IA locale après préparation du modèle. Aucune clé API.</p><div class="actions"><button class="primary" id="installFromSettings">Installer sur cet appareil</button></div><div class="statusline" id="connectionStatus" role="status"></div><p>Tu peux choisir des réponses préparées ou un véritable modèle neuronal sur ton smartphone.</p></div><div class="card"><h3>Intelligence artificielle sur le téléphone</h3><label class="toggle"><input type="checkbox" id="hybridMode" '+(state.settings.hybrid!==false?"checked":"")+'> Réponses rapides avant le réseau neuronal</label><label class="toggle"><input type="checkbox" id="waitScenes" '+(state.settings.waitScenes!==false?"checked":"")+'> Événements pendant les réponses longues</label><p class="caption">Les questions courantes sont traitées par la bibliothèque. Les demandes originales déclenchent le modèle local.</p><p>Qwen2.5 0.5B · CPU · environ 429 Mo pour le modèle, plus le moteur. Utilise le Wi-Fi et laisse la page ouverte. Prévois au moins 1 à 2 Go de stockage disponible.</p><div class="actions"><button type="button" class="primary" id="aiDownload">Télécharger et activer l’IA</button><button type="button" class="secondary" id="aiDemo">Mode démonstration</button></div><progress id="aiProgress" max="100" value="0" style="width:100%" hidden></progress><p id="aiStatus" class="statusline" role="status" aria-live="polite"></p><p class="caption">Modèle expérimental, conçu pour une utilisation familiale accompagnée. Les filtres ne garantissent pas des réponses toujours adaptées aux enfants. Le premier téléchargement utilise Internet ; aucun message n’est envoyé au moteur distant. Ne supprime pas les données du site.</p></div><div class="card"><h3>Voix</h3><p>Chaque personnage a sa propre voix. Pour écouter ou ajuster sa hauteur, son rythme et sa voix française locale, ouvre Personnages → Modifier.</p><label class="toggle"><input type="checkbox" id="read" '+(state.settings.autoRead?"checked":"")+'> Lire automatiquement les nouvelles réponses (voix française locale, si disponible)</label></div><div class="card"><h3>Historique et confidentialité</h3><p>Les profils, conversations et photos sont stockés sur cet appareil. Ils ne sont pas chiffrés. Ils ne sont pas publiés sur GitHub.</p><p id="stats"></p><div class="actions"><button class="secondary" id="export">Exporter mes données JSON</button><button class="danger" id="reset">Réinitialiser les données</button></div></div></div>';
  $("installFromSettings").onclick=()=>window.MerveillesPWA?window.MerveillesPWA.showInstall():toast("Ouvre le site avec Chrome sur HTTPS.");
  $("read").onchange=e=>{state.settings.autoRead=e.target.checked;save()};
- $("aiDownload").onclick=activateMobileAI;$("aiDemo").onclick=()=>{state.settings.mode="demo";save();renderEngine();updateAIStatus()};updateAIStatus();
+ $("hybridMode").onchange=e=>{state.settings.hybrid=e.target.checked;save();renderEngine();updateAIStatus()};$("waitScenes").onchange=e=>{state.settings.waitScenes=e.target.checked;save()};$("aiDownload").onclick=activateMobileAI;$("aiDemo").onclick=()=>{state.settings.mode="demo";save();renderEngine();updateAIStatus()};updateAIStatus();
  $("stats").textContent=state.contacts.length+" personnages · "+Object.values(state.chats).reduce((a,v)=>a+v.length,0)+" messages · "+(storageOK?"stockage local actif":"stockage non confirmé");
  $("export").onclick=()=>download("merveilles-sauvegarde.json",JSON.stringify(state,null,2));
  $("reset").onclick=()=>{if(Object.keys(pending).length)return toast("Attends la fin des réponses.");if(confirm("Effacer les personnalisations et les conversations de cet appareil ?")){state=fresh();drafts={};attachments={};errors={};selected=state.contacts[0].id;save();render();checkConnection()}};
@@ -1078,7 +1276,7 @@ function updateAIStatus(){
  ready=s.ready;renderEngine();
  const p=$("aiProgress"),status=$("aiStatus"),b=$("aiDownload"),d=$("aiDemo");
  if(!status)return;
- status.textContent=(state.settings.mode==="local"?"Mode IA sélectionné. ":"Mode démonstration. ")+(s.detail||"Clique sur Télécharger et activer l’IA.");
+ status.textContent=(state.settings.mode==="local"?"Mode local sélectionné. ":"Mode démonstration. ")+(s.detail||"Clique sur Télécharger et activer l’IA.");
  if(p){p.hidden=!["loading","testing"].includes(s.state);p.value=s.progress}
  if(b){b.disabled=["loading","testing","generating"].includes(s.state);b.textContent=s.ready?"Activer l’IA":"Télécharger et activer l’IA"}
  if(d)d.disabled=["loading","testing","generating"].includes(s.state);

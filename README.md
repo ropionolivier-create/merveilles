@@ -1,8 +1,25 @@
-# Merveilles V2.9 — GitHub Pages et Android
+# Merveilles V3.0 — GitHub Pages et Android
 
 Messagerie familiale de fiction, installable comme application web (PWA). Ne nécessite ni clé API, ni compte pour fonctionner après publication.
 
-## Nouveauté V2.9 — Profils vocaux réglables
+## Nouveauté V3.0 — Moteur hybride et événements d'attente
+
+Pour utiliser les deux moteurs, active l'IA locale dans **Réglages** comme depuis la V2.7. Si elle était déjà activée sur la version précédente, le mode hybride est sélectionné automatiquement lors de la mise à jour. Aucun nouveau poids neuronal n'est nécessaire : le modèle Qwen CPU existant est conservé.
+
+- **Réponses rapides** : bibliothèque de formulations reconnues et de réponses variées, avec les salutations, l'identité, les activités, les histoires courtes et des sujets propres aux neuf personnages parlants. Les rennes gardent leurs bruits. Les contrôles de sécurité restent prioritaires.
+- **Routage prudent** : seules les intentions complètes reconnues sont prises en charge par la bibliothèque. Une question originale, composée, ambiguë ou dépendante de la conversation est dirigée vers le réseau neuronal local. Si le réseau échoue, l'erreur est affichée : aucune réponse générique n'est substituée à une génération demandée.
+- **Réponse neuronale plus courte** : plafond de 52 tokens pour les réponses ordinaires, 80 pour les contes (précédemment 90 pour toutes les demandes). Cela peut réduire le temps de génération, mais peut aussi raccourcir les réponses. Les limites matérielles du smartphone et le chargement du modèle subsistent.
+- **Événements fictifs pendant l'attente** : à partir de 3,2 secondes d'attente du réseau neuronal, un colis peut arriver, un autre appel peut sonner ou quelqu'un peut frapper à la porte. L'événement est thématique selon le personnage. En visio : animation de la carte d'événement sur le portrait, bruitage, mouvement de tête et courte réplique vocale si disponible. Dans la messagerie : une bulle temporaire. Si le calcul continue, une seconde scène différente peut apparaître, sans répétition indéfinie.
+- **Pas de délai artificiel** : les minuteries et scènes sont annulées dès qu'une réponse est disponible, en cas d'erreur ou au raccrochage. Les scènes ne sont pas ajoutées à l'historique, ne sont pas de vrais colis/appels externes et ne sollicitent aucun service distant. Les animations restent des portraits animés, sans modélisation de bras ou de colis photoréaliste.
+- **Réglages** : « Réponses rapides avant le réseau neuronal » et « Événements pendant les réponses longues » sont activés par défaut et désactivables séparément. Désactiver les réponses rapides en mode local restaure la génération neuronale systématique, sauf les contrôles de sécurité. Le mode démonstration demeure disponible sans modèle neuronal, avec les réponses préparées et les anciennes règles.
+
+Exemples pour le Père Noël :
+- « Bonjour Père Noël », « Comment vont les rennes ? », « Que font tes lutins ? », « Raconte-moi une histoire de Noël » → bibliothèque, sans appel au modèle.
+- « Raconte-moi une histoire de Noël avec un dragon » → réseau neuronal local, scène possible si l'attente se prolonge.
+
+Le type de réponse (Réponse rapide / IA locale / Simulation) est visible dans la messagerie. Les réglages de voix, la dictée, les profils et les historiques existants restent conservés. Toujours aucune clé API.
+
+## Depuis la V2.9 — Profils vocaux réglables
 
 Chaque personnage utilise désormais un profil distinct dans les nouveaux appels vidéo et pour la lecture des messages : voix grave et lente du Père Noël, lutin aigu et rapide, Mère Noël douce, lapin dynamique, Petite Souris fine, Mister Jack grave et théâtral, Potiron tendre, Cupidon léger et Lucky vif. Le renne conserve ses sons non parlés, désormais réglables eux aussi.
 
@@ -52,7 +69,7 @@ Sources :
 ## 1. Publier sur GitHub Pages
 
 1. Crée un dépôt GitHub nommé par exemple `merveilles`. Avec la formule gratuite, utilise un dépôt public destiné exclusivement aux fichiers de l'application. Ne mets aucun historique, sauvegarde JSON, photo personnelle ou renseignement familial dans le dépôt.
-2. Décompresse **Merveilles-V2.9-GitHub.zip**.
+2. Décompresse **Merveilles-V3.0-GitHub.zip**.
 3. Dans le dépôt, utilise **Add file → Upload files**. Envoie **le contenu décompressé** à la racine du dépôt, en conservant le dossier `icons/` et le fichier caché `.nojekyll`. Ne téléverse pas le ZIP à la place du contenu. Valide les fichiers sur la branche `main`.
 4. Dans **Settings → Pages**, sous **Build and deployment**, sélectionne **Deploy from a branch**, puis `main` et `/(root)`, et enregistre.
 5. Attends que GitHub affiche l'URL de ton site. Exemple (adresse fictive à adapter) : `https://TON-PSEUDO.github.io/merveilles/`.
@@ -113,6 +130,6 @@ Pour une installation déjà existante, conserve la même URL, recharge la nouve
 
 ## 6. Vérifications
 
-Les tests Node ont vérifié le manifeste, les migrations de conversations, les appels directs, le service worker simulé, l'activation après une génération test (moteur mocké), la configuration CPU, le contexte de conversation et l'échec explicite sans réponse simulée substituée. Le shader graphique a été compilé et lié via EGL. Les tests Node V2.8 vérifient également la dictée avec une API simulée : français, mode local imposé, consentement réseau, transcription intermédiaire et finale, transmission à la réponse, refus des permissions, arrêt après fermeture et changement de visibilité. Le microphone réel sur Android reste à tester. En V2.9, les tests simulés vérifient les dix profils vocaux distincts, le filtrage des voix françaises locales, les paramètres de synthèse, leur sauvegarde individuelle, le bouton d’écoute et l’arrêt des sons du renne. Le rendu acoustique réel dépend des voix Android et n’a pas été vérifié ici.
+Les tests Node ont vérifié le manifeste, les migrations de conversations, les appels directs, le service worker simulé, l'activation après une génération test (moteur mocké), la configuration CPU, le contexte de conversation et l'échec explicite sans réponse simulée substituée. Le shader graphique a été compilé et lié via EGL. Les tests Node V2.8 vérifient également la dictée avec une API simulée : français, mode local imposé, consentement réseau, transcription intermédiaire et finale, transmission à la réponse, refus des permissions, arrêt après fermeture et changement de visibilité. Le microphone réel sur Android reste à tester. En V2.9, les tests simulés vérifient les dix profils vocaux distincts, le filtrage des voix françaises locales, les paramètres de synthèse, leur sauvegarde individuelle, le bouton d’écoute et l’arrêt des sons du renne. Le rendu acoustique réel dépend des voix Android et n’a pas été vérifié ici. La V3.0 a été vérifiée par tests simulés du routeur, du non-recours au modèle en cas de réponse connue, du transfert des demandes complexes, des limites de génération, de l’annulation des scènes, des réglages et de la non-régression des appels. Aucun benchmark réel sur le Galaxy A23 n’a été réalisé.
 
 Le test d'intégration Chromium avec moteur simulé est fourni dans les sources, mais Chromium ne dispose pas ici de son exécutable. Le téléchargement réel du moteur et des poids, la génération réelle Qwen et la vitesse sur ton Galaxy A23 n'ont donc pas été vérifiés dans cet environnement. C'est l'objet du bouton d'activation et du test à effectuer sur le smartphone. Aucun succès de génération réelle n'est revendiqué.
